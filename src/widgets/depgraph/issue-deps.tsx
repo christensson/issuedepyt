@@ -117,6 +117,7 @@ const IssueDeps: React.FunctionComponent<IssueDepsProps> = ({
   const [fieldInfo, setFieldInfo] = useState<FieldInfo>(EMPTY_FIELD_INFO);
   const [issueData, setIssueData] = useState<{ [key: string]: IssueInfo }>({});
   const [filterState, setFilterState] = useState<FilterState>({
+    showUnassigned: true,
     showOrphans: false,
     showWhenLinksUnknown: true,
   });
@@ -203,7 +204,7 @@ const IssueDeps: React.FunctionComponent<IssueDepsProps> = ({
         settings,
         rootFieldInfo,
       );
-      setFilterState((prev) => mergeFilterState(prev, fieldInfoData));
+      setFilterState((prev) => mergeFilterState(prev, fieldInfoData, issues));
       setFieldInfo(fieldInfoData);
       if (useDynamicGraphHeight && !initialLoadDone.current) {
         activateGraphHeight(GRAPH_INITIAL_HEIGHT);
@@ -252,7 +253,7 @@ const IssueDeps: React.FunctionComponent<IssueDepsProps> = ({
           settings,
         );
         setFieldInfo(newFieldInfo);
-        setFilterState((prev) => mergeFilterState(prev, newFieldInfo));
+        setFilterState((prev) => mergeFilterState(prev, newFieldInfo, issues));
         setIssueData(issues);
         setNote(null);
       } catch (error) {
@@ -441,6 +442,7 @@ const IssueDeps: React.FunctionComponent<IssueDepsProps> = ({
               horizontalEdgeLabels={graphViewSettings.layoutOptions.horizontalEdgeLabels}
               followUpstream={graphLoadSettings.followSettings.followUpstream}
               followDownstream={graphLoadSettings.followSettings.followDownstream}
+              showNodeLabelAssignee={graphViewSettings.nodeLabelOptions.showAssignee}
               showNodeLabelFlags={graphViewSettings.nodeLabelOptions.showFlags}
               showNodeLabelSummary={graphViewSettings.nodeLabelOptions.showSummary}
               showNodeLabelType={graphViewSettings.nodeLabelOptions.showType}
@@ -480,6 +482,12 @@ const IssueDeps: React.FunctionComponent<IssueDepsProps> = ({
                 setGraphLoadSettings((prev) => ({
                   ...prev,
                   followSettings: { ...prev.followSettings, followDownstream },
+                }))
+              }
+              setShowNodeLabelAssignee={(show: boolean) =>
+                setGraphViewSettings((prev) => ({
+                  ...prev,
+                  nodeLabelOptions: { ...prev.nodeLabelOptions, showAssignee: show },
                 }))
               }
               setShowNodeLabelFlags={(show: boolean) =>
@@ -610,7 +618,8 @@ const IssueDeps: React.FunctionComponent<IssueDepsProps> = ({
                   checked={
                     !graphViewSettings.nodeLabelOptions.showType &&
                     !graphViewSettings.nodeLabelOptions.showSummary &&
-                    !graphViewSettings.nodeLabelOptions.showFlags
+                    !graphViewSettings.nodeLabelOptions.showFlags &&
+                    !graphViewSettings.nodeLabelOptions.showAssignee
                   }
                   onChange={(e: any) =>
                     setGraphViewSettings((prev) => ({
@@ -620,6 +629,7 @@ const IssueDeps: React.FunctionComponent<IssueDepsProps> = ({
                         showType: !e.target.checked,
                         showSummary: !e.target.checked,
                         showFlags: !e.target.checked,
+                        showAssignee: !e.target.checked,
                       },
                     }))
                   }
@@ -649,6 +659,18 @@ const IssueDeps: React.FunctionComponent<IssueDepsProps> = ({
                   }
                 >
                   Ticket summary
+                </Toggle>
+                <Toggle
+                  size={ToggleSize.Size14}
+                  checked={graphViewSettings.nodeLabelOptions.showAssignee}
+                  onChange={(e: any) =>
+                    setGraphViewSettings((prev) => ({
+                      ...prev,
+                      nodeLabelOptions: { ...prev.nodeLabelOptions, showAssignee: e.target.checked },
+                    }))
+                  }
+                >
+                  Ticket assignee
                 </Toggle>
                 <Toggle
                   size={ToggleSize.Size14}

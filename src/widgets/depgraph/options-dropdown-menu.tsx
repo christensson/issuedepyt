@@ -16,6 +16,7 @@ interface OptionsDropdownMenuProps {
   horizontalEdgeLabels: boolean;
   followUpstream: boolean;
   followDownstream: boolean;
+  showNodeLabelAssignee: boolean;
   showNodeLabelFlags: boolean;
   showNodeLabelSummary: boolean;
   showNodeLabelType: boolean;
@@ -27,6 +28,7 @@ interface OptionsDropdownMenuProps {
   setHorizontalEdgeLabels: (value: boolean) => void;
   setFollowUpstream: (value: boolean) => void;
   setFollowDownstream: (value: boolean) => void;
+  setShowNodeLabelAssignee: (show: boolean) => void;
   setShowNodeLabelFlags: (show: boolean) => void;
   setShowNodeLabelSummary: (show: boolean) => void;
   setShowNodeLabelType: (show: boolean) => void;
@@ -42,6 +44,7 @@ const OptionsDropdownMenu: React.FunctionComponent<OptionsDropdownMenuProps> = (
   horizontalEdgeLabels,
   followUpstream,
   followDownstream,
+  showNodeLabelAssignee,
   showNodeLabelFlags,
   showNodeLabelSummary,
   showNodeLabelType,
@@ -53,6 +56,7 @@ const OptionsDropdownMenu: React.FunctionComponent<OptionsDropdownMenuProps> = (
   setHorizontalEdgeLabels,
   setFollowUpstream,
   setFollowDownstream,
+  setShowNodeLabelAssignee,
   setShowNodeLabelFlags,
   setShowNodeLabelSummary,
   setShowNodeLabelType,
@@ -121,6 +125,16 @@ const OptionsDropdownMenu: React.FunctionComponent<OptionsDropdownMenuProps> = (
         {
           rgItemType: DropdownMenu.ListProps.Type.TITLE,
           label: "Nodes",
+        },
+        {
+          rgItemType: DropdownMenu.ListProps.Type.CUSTOM,
+          template: (
+            <Checkbox
+              label="Show ticket assignee"
+              checked={showNodeLabelAssignee}
+              onChange={(e: any) => setShowNodeLabelAssignee(e.target.checked)}
+            />
+          ),
         },
         {
           rgItemType: DropdownMenu.ListProps.Type.CUSTOM,

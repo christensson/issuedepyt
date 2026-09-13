@@ -6,6 +6,14 @@ import Input from "@jetbrains/ring-ui-built/components/input/input";
 import React, { useRef, useState } from "react";
 import type { FieldInfo, FieldInfoKey } from "../../../@types/field-info";
 import type { Settings } from "../../../@types/settings";
+import {
+  getAssignees,
+  getAssigneeValues,
+  hasAssigneeData,
+  isAssigneeKnown,
+  ASSIGNED_LABEL,
+  UNASSIGNED_LABEL,
+} from "./assignee-helpers";
 import { getUsedValueKeys } from "./field-info-helpers";
 import type { IssueInfo } from "./issue-types";
 import NestedMenuItem from "./nested-menu-item";
@@ -60,7 +68,10 @@ const SearchDropdownMenu: React.FunctionComponent<SearchDropdownMenuProps> = ({
         onChange={(e: any) =>
           setHighlightedNodes(
             findNodes((x: IssueInfo) => {
-              const content = `${x.idReadable} ${x.summary}`;
+              // Match the assignee names also. Use the names of the users and not the
+              // Unassigned text. The menu has an entry for the issues without a user.
+              const content = [x.idReadable, x.summary, ...getAssignees(x).map((r) => r.name)]
+                .join(" ");
               return content.toLowerCase().includes(e.target.value.toLowerCase());
             }, issueData),
           )
@@ -116,6 +127,76 @@ const SearchDropdownMenu: React.FunctionComponent<SearchDropdownMenuProps> = ({
     }
   }
 
+  // The assignee has no entry in the field information, thus build this submenu from
+  // the loaded issues, like the sprints submenu below.
+  if (hasAssigneeData(issueData)) {
+    const assigneeItems = [];
+    assigneeItems.push({
+      rgItemType: DropdownMenu.ListProps.Type.CUSTOM,
+      template: (
+        <Button
+          inline
+          onClick={() =>
+            setHighlightedNodes(
+              findNodes(
+                (x: IssueInfo) => isAssigneeKnown(x) && getAssignees(x).length > 0,
+                issueData,
+              ),
+            )
+          }
+        >
+          Highlight {ASSIGNED_LABEL}
+        </Button>
+      ),
+    });
+    assigneeItems.push({
+      rgItemType: DropdownMenu.ListProps.Type.CUSTOM,
+      template: (
+        <Button
+          inline
+          onClick={() =>
+            setHighlightedNodes(
+              findNodes(
+                (x: IssueInfo) => isAssigneeKnown(x) && getAssignees(x).length === 0,
+                issueData,
+              ),
+            )
+          }
+        >
+          Highlight {UNASSIGNED_LABEL}
+        </Button>
+      ),
+    });
+    for (const ref of getAssigneeValues(issueData)) {
+      assigneeItems.push({
+        rgItemType: DropdownMenu.ListProps.Type.CUSTOM,
+        template: (
+          <Button
+            inline
+            onClick={() =>
+              setHighlightedNodes(
+                findNodes(
+                  (x: IssueInfo) => getAssignees(x).some((a) => a.key === ref.key),
+                  issueData,
+                ),
+              )
+            }
+          >
+            Highlight {ref.name}
+          </Button>
+        ),
+      });
+    }
+    items.push({
+      rgItemType: DropdownMenu.ListProps.Type.CUSTOM,
+      template: (
+        <button className="nested-menu-button" onClick={(e) => e.stopPropagation()}>
+          <NestedMenuItem title="Assignee" maxHeight={maxHeight} data={assigneeItems} />
+        </button>
+      ),
+    });
+  }
+
   const allSprints = Object.values(issueData)
     .flatMap((x) => x?.sprints)
     .filter((x) => !!x)
@@ -160,10 +241,6 @@ const SearchDropdownMenu: React.FunctionComponent<SearchDropdownMenuProps> = ({
     ["Highlight resolved", (x: IssueInfo) => x.resolved],
     ["Highlight unresolved", (x: IssueInfo) => !x.resolved],
   ];
-  if (settings?.assigneeField) {
-    searches.push(["Highlight assigned", (x: IssueInfo) => x.assignee != null]);
-    searches.push(["Highlight unassigned", (x: IssueInfo) => x.assignee == null]);
-  }
   if (settings?.sprintsField) {
     searches.push([
       "Highlight planned",

@@ -11,6 +11,14 @@ export interface CustomField {
   value: any;
 }
 
+// One user of the assignee field.
+// The key is the login of the user. A login is unique. Two users can have the same
+// full name, thus a full name is not a correct key.
+export interface AssigneeRef {
+  key: string;
+  name: string;
+}
+
 export interface Relations {
   upstream: Array<Relation>;
   downstream: Array<Relation>;
@@ -47,6 +55,12 @@ export interface IssueInfo {
   type?: string;
   state?: string;
   sprints?: Array<SprintType>;
+  // The users of the assignee field. An empty array means that the field has no user.
+  assignees?: Array<AssigneeRef>;
+  // False when the project has no assignee field, or when the field is not found.
+  // Such an issue always stays visible. The filter must not hide it.
+  assigneeKnown?: boolean;
+  // The names of the users as one text. Use it for display only.
   assignee?: string;
   startDate: Date | null;
   dueDate: Date | null;

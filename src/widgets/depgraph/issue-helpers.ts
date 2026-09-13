@@ -1,5 +1,6 @@
 import { IssueInfo, IssueLink, IssuePeriod } from "./issue-types.ts";
 import { FilterFieldState, FilterState } from "../../../@types/filter-state";
+import { getAssignees, isAssigneeKnown } from "./assignee-helpers.ts";
 import { calcBusinessDays } from "./time-utils.ts";
 
 // Test if the filter shows one field value.
@@ -14,8 +15,29 @@ const isValueVisible = (values: FilterFieldState, value: string | undefined): bo
   return !(valueKey in values) || values[valueKey];
 };
 
+// Test if the filter shows the assignee of one issue.
+// This differs from isValueVisible. An issue with no assignee uses the showUnassigned
+// value, thus the user can hide it. An issue of a project without an assignee field
+// always stays visible, because the filter cannot know its assignee.
+// An issue with more than one user stays visible while one of the users is shown.
+// If one hidden user made the issue invisible, the user would lose the work of a
+// colleague who shares the issue.
+const isAssigneeVisible = (filter: FilterState, issue: IssueInfo): boolean => {
+  if (!isAssigneeKnown(issue)) {
+    return true;
+  }
+  const assignees = getAssignees(issue);
+  if (assignees.length === 0) {
+    return filter.showUnassigned !== false;
+  }
+  const values = filter?.assignee || {};
+  return assignees.some((ref) => !(ref.key in values) || values[ref.key]);
+};
+
 export const filterIssues = (filter: FilterState, issues: Record<string, IssueInfo>) => {
-  const filteredIssues = Object.fromEntries(
+  // Stage 1. These filters give the structure of the graph. An issue that they hide
+  // is not a part of the graph any more.
+  const structuralIssues = Object.fromEntries(
     Object.entries(issues).filter(([key, issue]) => {
       const state = filter?.state || {};
       const type = filter?.type || {};
@@ -27,6 +49,16 @@ export const filterIssues = (filter: FilterState, issues: Record<string, IssueIn
     })
   );
 
+  // Stage 2. The assignee filter removes an issue from the view, but the issue stays
+  // a part of the structure. Thus a chain root -> A (Ada) -> B (Bob) keeps B when the
+  // user hides Ada. Without this stage B would become an orphan and disappear, and
+  // the user would lose the work of Bob while looking for the work of Bob.
+  const filteredIssues = Object.fromEntries(
+    Object.entries(structuralIssues).filter(([key, issue]) =>
+      isAssigneeVisible(filter, issue)
+    )
+  );
+
   // If we're showing orphans, we're done.
   if (filter.showOrphans) {
     return filteredIssues;
@@ -34,7 +66,9 @@ export const filterIssues = (filter: FilterState, issues: Record<string, IssueIn
 
   // Remove orhan issues by first finding all relations and then only keeping
   // issues that has both ends of the relations visible.
-  const relations = Object.entries(filteredIssues)
+  // Use the structural issues here. An issue that only the assignee filter hides
+  // still connects its neighbours.
+  const relations = Object.entries(structuralIssues)
     .map(([key, issue]) => issue)
     .flatMap((issue: IssueInfo) =>
       [
@@ -46,7 +80,7 @@ export const filterIssues = (filter: FilterState, issues: Record<string, IssueIn
       }))
     )
     // Make sure that the target is visible.
-    .filter((x) => x.to in filteredIssues);
+    .filter((x) => x.to in structuralIssues);
 
   return Object.fromEntries(
     // Only show issues that's shown in the dependency graph,

@@ -2,6 +2,7 @@ import type { FieldInfo, FieldInfoField, ProjectFieldInfo } from "../../../@type
 import type { HostAPI } from "../../../@types/globals";
 import type { Settings } from "../../../@types/settings";
 import type {
+  AssigneeRef,
   CustomField,
   IssueInfo,
   IssueLink,
@@ -19,7 +20,7 @@ async function fetchIssueInfo(host: HostAPI, issueID: string): Promise<any> {
     project(id,shortName),
     customFields(
       name,
-      value(name,fullName,startDate,releaseDate,presentation,minutes,text),
+      value(name,login,fullName,startDate,releaseDate,presentation,minutes,text),
       projectCustomField(
         name,
         field(fieldType(id)),
@@ -57,7 +58,7 @@ async function fetchIssueLinks(host: HostAPI, issueID: string): Promise<any> {
       project(id,shortName),
       customFields(
         name,
-        value(name,fullName,startDate,releaseDate,presentation,minutes,text),
+        value(name,login,fullName,startDate,releaseDate,presentation,minutes,text),
         projectCustomField(
           name,
           field(fieldType(id))
@@ -191,6 +192,54 @@ const resolveStateField = (customFields: Array<any>, settings: Settings): any =>
 // incorrect values in the menus and can hide issues.
 const resolveTypeField = (customFields: Array<any>, settings: Settings): any =>
   findFieldByName(customFields, settings?.typeField);
+
+// Find the assignee field of a project.
+// Use the configured name only. Do not find the field by its type. A project usually
+// has more user fields, for example Reviewer, QA Owner and Reporter. A wrong field
+// puts the issues of one user under the name of another user.
+const resolveAssigneeField = (customFields: Array<any>, settings: Settings): any =>
+  findFieldByName(customFields, settings?.assigneeField);
+
+// Read the users of the assignee field.
+// A SingleUserIssueCustomField gives one user. A MultiUserIssueCustomField gives an
+// array of users, and an empty array when it has no user. Read the raw value here.
+// getFieldValue gives a text and loses the login.
+const getAssigneeRefs = (field: any): Array<AssigneeRef> => {
+  const value = field?.value;
+  if (value == null) {
+    return [];
+  }
+  const users = Array.isArray(value) ? value : [value];
+  return users
+    .filter((user: any) => user != null)
+    .map((user: any) => ({
+      key: (user.login ?? user.id ?? user.fullName ?? user.name ?? "").toLowerCase(),
+      name: user.fullName ?? user.name ?? user.login ?? "",
+    }))
+    .filter((ref: AssigneeRef) => ref.key.length > 0);
+};
+
+// Read the assignee members of one issue.
+// assigneeKnown tells if the project has the field. An issue of a project without the
+// field must stay visible. Thus the filter needs this information.
+const getAssigneeInfo = (
+  rawIssue: any,
+  settings: Settings,
+): { assignees: Array<AssigneeRef>; assigneeKnown: boolean; assignee: string | undefined } => {
+  const customFields: Array<any> = rawIssue?.customFields ?? [];
+  const field = resolveAssigneeField(customFields, settings);
+  if (!field) {
+    return { assignees: [], assigneeKnown: false, assignee: undefined };
+  }
+  const assignees = getAssigneeRefs(field);
+  return {
+    assignees,
+    assigneeKnown: true,
+    // Keep this member undefined when the issue has no user. The issue info card and
+    // the CSV export show a row only when the member has a value.
+    assignee: assignees.length > 0 ? assignees.map((ref) => ref.name).join(", ") : undefined,
+  };
+};
 
 // Read the value of a state or type field as a string.
 // A multi value field gives an array. An array is not a correct key for the filter.
@@ -440,9 +489,7 @@ async function fetchDepsRecursive(
         ...(settings?.sprintsField && {
           sprints: getCustomFieldValue(settings.sprintsField, issue.customFields),
         }),
-        ...(settings?.assigneeField && {
-          assignee: getCustomFieldValue(settings.assigneeField, issue.customFields),
-        }),
+        ...getAssigneeInfo(issue, settings),
         startDate: getCustomFieldValue(settings?.startDateField, issue.customFields),
         dueDate: getCustomFieldValue(settings?.dueDateField, issue.customFields),
         estimation: getCustomFieldValue(settings?.estimationField, issue.customFields),
@@ -501,6 +548,8 @@ async function fetchDepsRecursive(
         type: link.type,
         state: link.state,
         sprints: link.sprints,
+        assignees: link.assignees,
+        assigneeKnown: link.assigneeKnown,
         assignee: link.assignee,
         startDate: link.startDate,
         dueDate: link.dueDate,
@@ -602,9 +651,7 @@ export async function fetchIssueAndInfo(
     ...(settings?.sprintsField && {
       sprints: getCustomFieldValue(settings.sprintsField, issueInfo.customFields),
     }),
-    ...(settings?.assigneeField && {
-      assignee: getCustomFieldValue(settings.assigneeField, issueInfo.customFields),
-    }),
+    ...getAssigneeInfo(issueInfo, settings),
     startDate: getCustomFieldValue(settings?.startDateField, issueInfo.customFields),
     dueDate: getCustomFieldValue(settings?.dueDateField, issueInfo.customFields),
     estimation: getCustomFieldValue(settings?.estimationField, issueInfo.customFields),

@@ -2,6 +2,7 @@ export type NodeLabelOptions = {
   showSummary: boolean;
   showFlags: boolean;
   showType: boolean;
+  showAssignee: boolean;
 };
 
 export type HierarchicalDirection = "TB" | "LR" | "BT" | "RL";
@@ -31,5 +32,8 @@ export const defaultGraphViewSettings: GraphViewSettings = {
     showSummary: true,
     showFlags: true,
     showType: true,
+    // The assignee line is off by default. An existing user keeps the node size that
+    // the user knows.
+    showAssignee: false,
   },
 };

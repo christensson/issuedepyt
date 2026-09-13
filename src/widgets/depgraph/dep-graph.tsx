@@ -23,6 +23,11 @@ import type {
   NodeLabelOptions,
 } from "../../../@types/graph-view-settings";
 import { Color, ColorPaletteItem, hexToRgb, rgbToHex } from "./colors";
+import {
+  getAssigneeLabel,
+  getAssignees,
+  isAssigneeKnown,
+} from "./assignee-helpers";
 import { getIssueStateColor } from "./field-info-helpers";
 import { filterIssues } from "./issue-helpers";
 import type { IssueInfo, IssueLink } from "./issue-types";
@@ -136,13 +141,19 @@ const getNodeLabel = (issue: IssueInfo, options: NodeLabelOptions): string => {
   }
   lines.push(summary);
 
+  // The assignee gets its own line. It does not depend on the flags line, which keeps
+  // its Assigned or Unassigned entry.
+  if (options.showAssignee && isAssigneeKnown(issue)) {
+    lines.push(getAssigneeLabel(issue));
+  }
+
   if (options.showFlags) {
     let flags = [];
     if (issue?.state) {
       flags.push(issue.state);
     }
-    if (issue.hasOwnProperty("assignee")) {
-      flags.push(issue?.assignee ? "Assigned" : "Unassigned");
+    if (isAssigneeKnown(issue)) {
+      flags.push(getAssignees(issue).length > 0 ? "Assigned" : "Unassigned");
     }
     if (issue?.sprints) {
       flags.push(issue.sprints.length > 0 ? "Planned" : "Unplanned");
@@ -199,8 +210,8 @@ const getNodeTooltip = (issue: IssueInfo): string => {
   if (issue?.state) {
     lines.push(`State: ${issue.state}`);
   }
-  if (issue?.assignee != undefined && issue.assignee.length > 0) {
-    lines.push(`Assignee: ${issue.assignee}`);
+  if (getAssignees(issue).length > 0) {
+    lines.push(`Assignee: ${getAssigneeLabel(issue)}`);
   }
   if (issue?.sprints) {
     lines.push(
@@ -453,7 +464,8 @@ const DepGraph: React.FunctionComponent<DepGraphProps> = ({
     if (containerRef.current && !cyRef.current) {
       const nodeLabelOpts = graphViewSettings.nodeLabelOptions;
       const layoutOpts = graphViewSettings.layoutOptions;
-      const shortLabel = !nodeLabelOpts.showSummary && !nodeLabelOpts.showFlags;
+      const shortLabel =
+        !nodeLabelOpts.showSummary && !nodeLabelOpts.showFlags && !nodeLabelOpts.showAssignee;
       const cy = cytoscape({
         container: containerRef.current,
         elements: [],
@@ -639,7 +651,8 @@ const DepGraph: React.FunctionComponent<DepGraphProps> = ({
           height: calcNodeHeight,
         });
       }
-      const shortLabel = !nodeLabelOpts.showSummary && !nodeLabelOpts.showFlags;
+      const shortLabel =
+        !nodeLabelOpts.showSummary && !nodeLabelOpts.showFlags && !nodeLabelOpts.showAssignee;
       Object.assign(nodeStyle, {
         padding: shortLabel ? "5px" : "10px",
       });
