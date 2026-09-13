@@ -425,25 +425,22 @@ const buildUnionFieldInfo = (fieldInfo: FieldInfo, rootProjectId?: string): Fiel
   return union;
 };
 
-async function fetchDepsRecursive(
+// Read the relations of one issue and put them in the issue map.
+// Give the issues that the traversal must visit after this issue. The caller
+// decides which of them it visits, thus this function starts no other request.
+// The parameter depth is the depth of the linked issues, not of this issue.
+async function applyIssueLinks(
   host: HostAPI,
   issueID: string,
   depth: number,
-  maxDepth: number,
   relations: Relations,
   followDirs: FollowDirections,
   settings: Settings,
   issues: { [key: string]: IssueInfo },
   projectReps: ProjectRepresentatives,
-): Promise<any> {
-  if (depth == maxDepth + 1) {
-    return;
-  }
-
+): Promise<Array<string>> {
   const links = await fetchIssueLinks(host, issueID);
   const issue = issues[issueID];
-  const prevIssueUpstreamLinks = [...issue.upstreamLinks];
-  const prevIssueDownstreamLinks = [...issue.downstreamLinks];
 
   /*
   For a directed relation:
@@ -601,44 +598,78 @@ async function fetchDepsRecursive(
     issue.showDownstream = true;
   }
 
-  const isSameLink = (a: IssueLink, b: IssueLink) =>
-    a.targetId === b.targetId && a.direction === b.direction && a.type === b.type;
-  const idsToFetch: Array<string> = [];
+  // Give every linked issue in a followed direction. The caller knows which
+  // issues it read already, thus this function does not remove them here.
+  const nextIds: Array<string> = [];
   if (followDirs.includes("upstream")) {
-    const newLinks = issue.upstreamLinks.filter(
-      (link: IssueLink) => !prevIssueUpstreamLinks.some((x) => isSameLink(x, link)),
-    );
-    idsToFetch.push(...newLinks.map((link: IssueLink) => link.targetId));
+    nextIds.push(...issue.upstreamLinks.map((link: IssueLink) => link.targetId));
   }
   if (followDirs.includes("downstream")) {
-    const newLinks = issue.downstreamLinks.filter(
-      (link: IssueLink) => !prevIssueDownstreamLinks.some((x) => isSameLink(x, link)),
-    );
-    idsToFetch.push(...newLinks.map((link: IssueLink) => link.targetId));
+    nextIds.push(...issue.downstreamLinks.map((link: IssueLink) => link.targetId));
   }
-  // Keep each branch independent. If one issue gives an error, for example when
-  // the user has no permission to read it, the other branches must continue.
-  // The issue keeps linksKnown false. Thus the graph shows it with a dashed
-  // border, and the user can load its relations again.
-  const promises = idsToFetch.map(async (id: string) => {
-    try {
-      await fetchDepsRecursive(
-        host,
-        id,
-        depth + 1,
-        maxDepth,
-        relations,
-        followDirs,
-        settings,
-        issues,
-        projectReps,
-      );
-    } catch (error) {
-      console.log(`Failed to fetch the relations of ${id}`, error);
+  return nextIds;
+}
+
+// Read the relations of the graph, one depth level after the other.
+//
+// The traversal must read the levels in this order. An issue that more than one
+// path reaches must get the smallest depth, because the depth decides how much
+// of the graph below the issue the traversal reads. A traversal that follows
+// each path to its end gives the issue the depth of the path that answers
+// first. Thus the result changes with the speed of the network, and a part of
+// the graph disappears without a message.
+//
+// The set fetched holds the issues whose relations the traversal read. Without
+// it, a diamond A to B to D and A to C to D reads the relations of D two times.
+// The set stops the second request only. The function applyIssueLinks writes
+// every relation of every answer, thus a common issue keeps all its relations.
+async function fetchDepsLevels(
+  host: HostAPI,
+  seedIds: Array<string>,
+  seedDepth: number,
+  maxDepth: number,
+  relations: Relations,
+  followDirs: FollowDirections,
+  settings: Settings,
+  issues: { [key: string]: IssueInfo },
+  projectReps: ProjectRepresentatives,
+): Promise<void> {
+  const fetched = new Set<string>();
+  let frontier: Array<string> = [...new Set(seedIds)];
+
+  for (let depth = seedDepth + 1; depth <= maxDepth; depth++) {
+    const toFetch = frontier.filter((id) => !fetched.has(id) && id in issues);
+    if (toFetch.length === 0) {
+      break;
     }
-  });
-  await Promise.all(promises);
-  return;
+    toFetch.forEach((id) => fetched.add(id));
+
+    // Keep each issue independent. If one issue gives an error, for example when
+    // the user has no permission to read it, the other issues must continue.
+    // The issue keeps linksKnown false. Thus the graph shows it with a dashed
+    // border, and the user can load its relations again.
+    const results = await Promise.all(
+      toFetch.map(async (id: string) => {
+        try {
+          return await applyIssueLinks(
+            host,
+            id,
+            depth,
+            relations,
+            followDirs,
+            settings,
+            issues,
+            projectReps,
+          );
+        } catch (error) {
+          console.log(`Failed to fetch the relations of ${id}`, error);
+          return [] as Array<string>;
+        }
+      }),
+    );
+
+    frontier = [...new Set(results.flat())].filter((id) => !fetched.has(id));
+  }
 }
 
 export async function fetchIssueAndInfo(
@@ -693,10 +724,10 @@ export async function fetchDeps(
   };
   const newFieldInfo: FieldInfo = { projects: { ...fieldInfo.projects } };
   const projectReps: ProjectRepresentatives = new Map();
-  await fetchDepsRecursive(
+  await fetchDepsLevels(
     host,
-    issue.id,
-    1,
+    [issue.id],
+    issue.depth,
     maxDepth,
     relations,
     followDirs,
@@ -735,10 +766,10 @@ export async function fetchDepsAndExtend(
   const projectReps: ProjectRepresentatives = new Map();
   const depsDepth = issue.depth + 1;
   const newMaxDepth = Math.max(maxDepth, depsDepth);
-  await fetchDepsRecursive(
+  await fetchDepsLevels(
     host,
-    issueId,
-    issue.depth + 1,
+    [issueId],
+    issue.depth,
     newMaxDepth,
     relations,
     followDirs,
