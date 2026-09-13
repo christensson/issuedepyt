@@ -22,7 +22,6 @@ async function fetchIssueInfo(host: HostAPI, issueID: string): Promise<any> {
       name,
       value(name,login,fullName,startDate,releaseDate,presentation,minutes,text),
       projectCustomField(
-        name,
         field(fieldType(id)),
         bundle(
           values(
@@ -51,8 +50,8 @@ async function fetchIssueInfo(host: HostAPI, issueID: string): Promise<any> {
 // one time for each project.
 async function fetchIssueLinks(host: HostAPI, issueID: string): Promise<any> {
   const linkFields = `
-    id,direction,
-    linkType(name,sourceToTarget,targetToSource,directed,aggregation),
+    direction,
+    linkType(name,sourceToTarget,targetToSource,aggregation),
     issues(
       id,idReadable,summary,resolved,isDraft,
       project(id,shortName),
@@ -60,7 +59,6 @@ async function fetchIssueLinks(host: HostAPI, issueID: string): Promise<any> {
         name,
         value(name,login,fullName,startDate,releaseDate,presentation,minutes,text),
         projectCustomField(
-          name,
           field(fieldType(id))
         )
       )
