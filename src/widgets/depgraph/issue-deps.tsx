@@ -666,7 +666,10 @@ const IssueDeps: React.FunctionComponent<IssueDepsProps> = ({
                   onChange={(e: any) =>
                     setGraphViewSettings((prev) => ({
                       ...prev,
-                      nodeLabelOptions: { ...prev.nodeLabelOptions, showAssignee: e.target.checked },
+                      nodeLabelOptions: {
+                        ...prev.nodeLabelOptions,
+                        showAssignee: e.target.checked,
+                      },
                     }))
                   }
                 >

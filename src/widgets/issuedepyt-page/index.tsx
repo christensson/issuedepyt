@@ -13,5 +13,5 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <ControlsHeightContext.Provider value={ControlsHeight.S}>
       <App />
     </ControlsHeightContext.Provider>
-  </React.StrictMode>
+  </React.StrictMode>,
 );

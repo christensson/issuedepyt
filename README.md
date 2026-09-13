@@ -4,12 +4,12 @@
 
 YouTrack app to visualize issue dependencies. The issue dependencies are visualized using a graph or
 tree including configured upstream and/or downstream relations. This allows for e.g. visualizing
-*all* upstream issues that an issue depend on including all subtasks and issues depended on.
+_all_ upstream issues that an issue depend on including all subtasks and issues depended on.
 
-Optionally the issues visible in the graph that also has an assigned *sprint*, a *Due Date* or a
-*Start Date* set can be visualized on a time-line. This helps when for example trying to understand
-if all upstream issues has *Due Dates* aligned with the current issue. It also helps the other way
-around, i.e. when trying to understand if any downstream issue (dependent issue) has a *Due Date*
+Optionally the issues visible in the graph that also has an assigned _sprint_, a _Due Date_ or a
+_Start Date_ set can be visualized on a time-line. This helps when for example trying to understand
+if all upstream issues has _Due Dates_ aligned with the current issue. It also helps the other way
+around, i.e. when trying to understand if any downstream issue (dependent issue) has a _Due Date_
 that infers an implicit deadline to the current issue.
 
 Any custom YouTrack Issue Link Types are also supported.
@@ -32,7 +32,6 @@ Visualization is performed using [cytoscape.js] and [vis-timeline].
 Note that tree root element SAN-3 is selected.
 
 ### Tree with due date timeline open
-
 
 ![Tree with timeline](./doc/assets/screenshot_tree_timeline.png)
 
@@ -141,10 +140,10 @@ An upstream relation is defined as a relation that the downstream issue has some
 
 In a default YouTrack setup having the `Subtask` and `Depend` relations the upstream relations
 configuration should be set to `outward:subtask,inward:depend`. This identifies the relations
-*parent for* and *depends on*.
+_parent for_ and _depends on_.
 
 Note that undirected relations are supported, although not classifying as upstream or downstream, by
-specfifing direction `both`. For example the *relates to* relation is identified by `both:relates`.
+specfifing direction `both`. For example the _relates to_ relation is identified by `both:relates`.
 
 ##### Downstream relations
 
@@ -155,7 +154,7 @@ direction is used for undirected relations.
 
 In a default YouTrack setup having the `Subtask` and `Depend` relations the downstream relations
 configuration should be set to `inward:subtask,outward:depend`. This identifies the relations
-*subtask of* and *is required for*.
+_subtask of_ and _is required for_.
 
 Note that undirected relations are supported, although not classifying as upstream or downstream, by
-specfifing direction `both`. For example the *relates to* relation is identified by `both:relates`.
+specfifing direction `both`. For example the _relates to_ relation is identified by `both:relates`.

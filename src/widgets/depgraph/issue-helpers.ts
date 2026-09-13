@@ -46,7 +46,7 @@ export const filterIssues = (filter: FilterState, issues: Record<string, IssueIn
         isValueVisible(type, issue?.type) &&
         (filter.showWhenLinksUnknown || issue.linksKnown)
       );
-    })
+    }),
   );
 
   // Stage 2. The assignee filter removes an issue from the view, but the issue stays
@@ -54,9 +54,7 @@ export const filterIssues = (filter: FilterState, issues: Record<string, IssueIn
   // user hides Ada. Without this stage B would become an orphan and disappear, and
   // the user would lose the work of Bob while looking for the work of Bob.
   const filteredIssues = Object.fromEntries(
-    Object.entries(structuralIssues).filter(([key, issue]) =>
-      isAssigneeVisible(filter, issue)
-    )
+    Object.entries(structuralIssues).filter(([key, issue]) => isAssigneeVisible(filter, issue)),
   );
 
   // If we're showing orphans, we're done.
@@ -77,7 +75,7 @@ export const filterIssues = (filter: FilterState, issues: Record<string, IssueIn
       ].map((link: IssueLink) => ({
         from: issue.id,
         to: link.targetId,
-      }))
+      })),
     )
     // Make sure that the target is visible.
     .filter((x) => x.to in structuralIssues);
@@ -87,8 +85,8 @@ export const filterIssues = (filter: FilterState, issues: Record<string, IssueIn
     // i.e. that they have a visible relation.
     Object.entries(filteredIssues).filter(
       ([key, issue]) =>
-        issue.depth === 0 || relations.some((x) => x.from === issue.id || x.to === issue.id)
-    )
+        issue.depth === 0 || relations.some((x) => x.from === issue.id || x.to === issue.id),
+    ),
   );
 };
 
@@ -127,7 +125,7 @@ export const getIssueStartEnd = (issue: IssueInfo): { start: Date | null; end: D
 };
 
 export const getIssueWork = (
-  issue: IssueInfo
+  issue: IssueInfo,
 ): { estimatedDays?: number; scheduledDays?: number; workFactor?: number } => {
   let workInfo = {};
   const estimatedDays = estimationToDays(issue.estimation as IssuePeriod);

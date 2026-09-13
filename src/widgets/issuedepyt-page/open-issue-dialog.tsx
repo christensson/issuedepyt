@@ -27,7 +27,7 @@ const OpenIssueDialog: React.FC<OpenIssueDialogProps> = ({ onClose, onSelect }) 
       term = term.trim();
       const encodedQuery = encodeURIComponent(term);
       const resp = await host.fetchYouTrack<Issue[]>(
-        `issues?fields=id,idReadable,summary&%24top=${limit}&%24skip=0&query=${encodedQuery}`
+        `issues?fields=id,idReadable,summary&%24top=${limit}&%24skip=0&query=${encodedQuery}`,
       );
       setSearchResults(resp);
     } catch (e) {

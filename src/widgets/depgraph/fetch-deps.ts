@@ -253,10 +253,7 @@ const getFieldValueAsString = (field: any): string | undefined => {
 // Use the field that is found for the project of this issue. The value and the colors
 // must come from the same field. If they come from different fields, no color and no
 // filter entry matches the value.
-const getStateAndType = (
-  rawIssue: any,
-  settings: Settings,
-): { state?: string; type?: string } => {
+const getStateAndType = (rawIssue: any, settings: Settings): { state?: string; type?: string } => {
   const customFields: Array<any> = rawIssue?.customFields ?? [];
   const result: { state?: string; type?: string } = {};
   const stateField = resolveStateField(customFields, settings);
@@ -407,9 +404,7 @@ const buildUnionFieldInfo = (fieldInfo: FieldInfo, rootProjectId?: string): Fiel
     .filter((id) => id !== rootProjectId)
     .sort();
   const orderedIds =
-    rootProjectId && rootProjectId in fieldInfo.projects
-      ? [rootProjectId, ...otherIds]
-      : otherIds;
+    rootProjectId && rootProjectId in fieldInfo.projects ? [rootProjectId, ...otherIds] : otherIds;
   for (const id of orderedIds) {
     const project = fieldInfo.projects[id];
     if (project.stateField) {

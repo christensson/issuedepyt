@@ -100,10 +100,5 @@
       "x-scope": "GLOBAL"
     }
   },
-  "required": [
-    "stateField",
-    "assigneeField",
-    "upstreamRelations",
-    "downstreamRelations"
-  ]
+  "required": ["stateField", "assigneeField", "upstreamRelations", "downstreamRelations"]
 }

@@ -70,8 +70,9 @@ const SearchDropdownMenu: React.FunctionComponent<SearchDropdownMenuProps> = ({
             findNodes((x: IssueInfo) => {
               // Match the assignee names also. Use the names of the users and not the
               // Unassigned text. The menu has an entry for the issues without a user.
-              const content = [x.idReadable, x.summary, ...getAssignees(x).map((r) => r.name)]
-                .join(" ");
+              const content = [x.idReadable, x.summary, ...getAssignees(x).map((r) => r.name)].join(
+                " ",
+              );
               return content.toLowerCase().includes(e.target.value.toLowerCase());
             }, issueData),
           )
@@ -104,10 +105,7 @@ const SearchDropdownMenu: React.FunctionComponent<SearchDropdownMenuProps> = ({
               inline
               onClick={(e: any) =>
                 setHighlightedNodes(
-                  findNodes(
-                    (x: IssueInfo) => x[fieldName]?.toLowerCase() === valueKey,
-                    issueData,
-                  ),
+                  findNodes((x: IssueInfo) => x[fieldName]?.toLowerCase() === valueKey, issueData),
                 )
               }
             >

@@ -59,7 +59,7 @@ export default tseslint.config(
       // The option here is all, and all does not disagree with Prettier. Thus keep
       // the rule.
       curly: ["error", "all"],
-    }
+    },
   },
   {
     files: ["src/*.js"],

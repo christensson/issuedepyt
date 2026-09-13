@@ -23,11 +23,7 @@ import type {
   NodeLabelOptions,
 } from "../../../@types/graph-view-settings";
 import { Color, ColorPaletteItem, hexToRgb, rgbToHex } from "./colors";
-import {
-  getAssigneeLabel,
-  getAssignees,
-  isAssigneeKnown,
-} from "./assignee-helpers";
+import { getAssigneeLabel, getAssignees, isAssigneeKnown } from "./assignee-helpers";
 import { getIssueStateColor } from "./field-info-helpers";
 import { filterIssues } from "./issue-helpers";
 import type { IssueInfo, IssueLink } from "./issue-types";
@@ -482,7 +478,8 @@ const DepGraph: React.FunctionComponent<DepGraphProps> = ({
               "text-opacity": 1,
               // A state with no color uses a neutral background. Do not use a dark
               // background here. Dark text on a dark background is not legible.
-              "background-color": (ele: any) => ele.data("backgroundColor") || Color.ContentBackgroundColor,
+              "background-color": (ele: any) =>
+                ele.data("backgroundColor") || Color.ContentBackgroundColor,
               color: (ele: any) => ele.data("fontColor") || Color.TextColor,
               "border-width": 2,
               "border-color": Color.SecondaryColor,

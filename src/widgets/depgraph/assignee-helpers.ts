@@ -24,9 +24,7 @@ export const getAssigneeLabel = (issue: IssueInfo): string => {
 // The assignee field has no bundle, thus FieldInfo cannot hold this list and it must
 // come from the issues. Read the unfiltered issues. If you read the filtered issues,
 // a user that the filter hides leaves the menu and the user cannot show it again.
-export const getAssigneeValues = (issues: {
-  [key: string]: IssueInfo;
-}): Array<AssigneeRef> => {
+export const getAssigneeValues = (issues: { [key: string]: IssueInfo }): Array<AssigneeRef> => {
   const byKey = new Map<string, string>();
   for (const issue of Object.values(issues)) {
     for (const ref of getAssignees(issue)) {

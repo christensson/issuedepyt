@@ -3,7 +3,6 @@ html {
   /* scrollbar-gutter: stable; */
 }
 
-
 .widget {
   display: flex;
   flex-direction: column;

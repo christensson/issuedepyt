@@ -6,11 +6,7 @@ import DropdownMenu from "@jetbrains/ring-ui-built/components/dropdown-menu/drop
 import React, { useRef, useState } from "react";
 import type { FieldInfo, FieldInfoKey } from "../../../@types/field-info";
 import type { BundleFilterKey, FilterState } from "../../../@types/filter-state";
-import {
-  getAssigneeValues,
-  hasAssigneeData,
-  UNASSIGNED_LABEL,
-} from "./assignee-helpers";
+import { getAssigneeValues, hasAssigneeData, UNASSIGNED_LABEL } from "./assignee-helpers";
 import { getUsedValueKeys } from "./field-info-helpers";
 import type { IssueInfo } from "./issue-types.ts";
 import NestedMenuItem from "./nested-menu-item";
