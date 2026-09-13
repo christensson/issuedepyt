@@ -1,5 +1,6 @@
 import type { FieldInfo, FieldInfoField, ProjectFieldInfo } from "../../../@types/field-info";
 import type { HostAPI } from "../../../@types/globals";
+import { createLimiter, MAX_CONCURRENT_REQUESTS } from "./async-utils.ts";
 import type { Settings } from "../../../@types/settings";
 import type {
   AssigneeRef,
@@ -13,6 +14,9 @@ import type {
 
 export type FollowDirection = "upstream" | "downstream";
 export type FollowDirections = Array<FollowDirection>;
+
+// All requests of the module share one limiter.
+const limitRequests = createLimiter(MAX_CONCURRENT_REQUESTS);
 
 async function fetchIssueInfo(host: HostAPI, issueID: string): Promise<any> {
   const fields = `
@@ -33,11 +37,13 @@ async function fetchIssueInfo(host: HostAPI, issueID: string): Promise<any> {
       )
     )`.replace(/\s+/g, "");
 
-  const issue = await host.fetchYouTrack(`issues/${issueID}`, {
-    query: {
-      fields,
-    },
-  });
+  const issue = await limitRequests(() =>
+    host.fetchYouTrack(`issues/${issueID}`, {
+      query: {
+        fields,
+      },
+    }),
+  );
 
   return issue;
 }
@@ -64,11 +70,15 @@ async function fetchIssueLinks(host: HostAPI, issueID: string): Promise<any> {
       )
     )`.replace(/\s+/g, "");
 
-  const issue = await host.fetchYouTrack(`issues/${issueID}/links`, {
-    query: {
-      fields: linkFields,
-    },
-  });
+  // Use the limiter. An issue can have many links, and without the limiter the
+  // code starts one request for each of them at the same time.
+  const issue = await limitRequests(() =>
+    host.fetchYouTrack(`issues/${issueID}/links`, {
+      query: {
+        fields: linkFields,
+      },
+    }),
+  );
 
   return issue;
 }
@@ -606,19 +616,27 @@ async function fetchDepsRecursive(
     );
     idsToFetch.push(...newLinks.map((link: IssueLink) => link.targetId));
   }
-  const promises = idsToFetch.map((id: string) =>
-    fetchDepsRecursive(
-      host,
-      id,
-      depth + 1,
-      maxDepth,
-      relations,
-      followDirs,
-      settings,
-      issues,
-      projectReps,
-    ),
-  );
+  // Keep each branch independent. If one issue gives an error, for example when
+  // the user has no permission to read it, the other branches must continue.
+  // The issue keeps linksKnown false. Thus the graph shows it with a dashed
+  // border, and the user can load its relations again.
+  const promises = idsToFetch.map(async (id: string) => {
+    try {
+      await fetchDepsRecursive(
+        host,
+        id,
+        depth + 1,
+        maxDepth,
+        relations,
+        followDirs,
+        settings,
+        issues,
+        projectReps,
+      );
+    } catch (error) {
+      console.log(`Failed to fetch the relations of ${id}`, error);
+    }
+  });
   await Promise.all(promises);
   return;
 }
