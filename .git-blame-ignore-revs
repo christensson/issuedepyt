@@ -1,0 +1,8 @@
+# Commits that git blame must ignore.
+# Each line is the full 40 character hash of one commit.
+# Enable this file in your clone with:
+#   git config --local blame.ignoreRevsFile .git-blame-ignore-revs
+# GitHub uses this file without configuration.
+
+# Reformat the repository with Prettier. No changes of behaviour.
+05139b3e64f8b7fd067b9d71d762ef166e501b2b
