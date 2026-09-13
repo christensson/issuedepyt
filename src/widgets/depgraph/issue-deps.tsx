@@ -123,6 +123,12 @@ const IssueDeps: React.FunctionComponent<IssueDepsProps> = ({
   });
   const [graphNodeControlsOpen, setGraphNodeControlsOpen] = useState<boolean>(false);
   const initialLoadDone = useRef<boolean>(false);
+  // The number of the last refresh that started. A refresh that is not the last
+  // one must not write its result. The user can change the depth or the relations
+  // while a refresh runs, and then two refreshes run at the same time. The answers
+  // can come in another order than the requests, thus an old answer can replace a
+  // new one. React.StrictMode also starts each effect two times in development.
+  const refreshRunId = useRef<number>(0);
   const showMenuOnFirstGrow = useRef<boolean>(true);
 
   // Auto-collapse the floating menu when the graph is shrunk to its smallest size.
@@ -187,6 +193,10 @@ const IssueDeps: React.FunctionComponent<IssueDepsProps> = ({
     setNote(createLoadingNote("Loading dependencies..."));
     console.log(`Fetching deps for root ${issueId}...`);
 
+    refreshRunId.current += 1;
+    const runId = refreshRunId.current;
+    const isCurrentRun = () => runId === refreshRunId.current;
+
     try {
       const { issue: issueInfo, fieldInfo: rootFieldInfo } = await fetchIssueAndInfo(
         host,
@@ -204,6 +214,10 @@ const IssueDeps: React.FunctionComponent<IssueDepsProps> = ({
         settings,
         rootFieldInfo,
       );
+      if (!isCurrentRun()) {
+        console.log(`Discarding the result of refresh ${runId}, a newer one started`);
+        return;
+      }
       setFilterState((prev) => mergeFilterState(prev, fieldInfoData, issues));
       setFieldInfo(fieldInfoData);
       if (useDynamicGraphHeight && !initialLoadDone.current) {
@@ -230,7 +244,9 @@ const IssueDeps: React.FunctionComponent<IssueDepsProps> = ({
     } catch (error) {
       // Always remove the loading note. If the note stays, the widget looks stopped.
       console.log(`Failed to fetch deps for root ${issueId}`, error);
-      setNote(createErrorNote("Failed to load dependencies."));
+      if (isCurrentRun()) {
+        setNote(createErrorNote("Failed to load dependencies."));
+      }
     }
   }, [host, issueId, maxDepth, relations, settings, graphLoadSettings, useDynamicGraphHeight]);
 
