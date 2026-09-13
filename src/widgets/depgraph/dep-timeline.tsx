@@ -18,8 +18,9 @@ import type {
   TimelineOptions,
 } from "vis-timeline";
 import type { IssueInfo, IssueLink } from "./issue-types.ts";
-import type { FieldInfo, FieldInfoField } from "../../../@types/field-info";
+import type { FieldInfo } from "../../../@types/field-info";
 import { FilterState } from "../../../@types/filter-state";
+import { getFieldValueInfo } from "./field-info-helpers.ts";
 import { filterIssues } from "./issue-helpers.ts";
 import { calcBusinessDays, durationToDays, isPastDate } from "./time-utils.ts";
 import { getIssueWork, getIssueStartEnd } from "./issue-helpers.ts";
@@ -219,13 +220,6 @@ const DepTimeline: React.FunctionComponent<DepTimelineProps> = ({
       }
 
       console.log(`Rendering timeline with ${visibleIssues.length} nodes`);
-      const stateColors = fieldInfo?.stateField ? fieldInfo.stateField.values : {};
-      const stateStyles = Object.fromEntries(
-        Object.entries(stateColors).map(([k, v]) => [
-          k,
-          `color: ${v.foreground}; background-color: ${v.background};`,
-        ]),
-      );
       const timelineItems: Array<TimelineItem> = visibleIssues.map((issue) => {
         const startSymbol = "⇤"; // "↦".
         const endSymbol = "⇥";
@@ -261,12 +255,24 @@ const DepTimeline: React.FunctionComponent<DepTimelineProps> = ({
           groupId = groupIssueId ? `${groupIssueId}-group` : "no-group";
         }
 
+        // Read the colors from the project of this issue. Each project has its own
+        // colors for the same state name.
+        const stateValueInfo = getFieldValueInfo(
+          fieldInfo,
+          "stateField",
+          issue.projectId,
+          issue.state,
+        );
+        const stateStyle = stateValueInfo?.background
+          ? `color: ${stateValueInfo.foreground}; background-color: ${stateValueInfo.background};`
+          : undefined;
+
         const item: TimelineItem = {
           id: issue.id,
           content: `${typeSymbol} ${issue.idReadable}: ${issue.summary}${estimate}${warningSign}`,
           title: getTooltip(issue, isOverdue),
           className,
-          style: issue?.state && issue.state in stateStyles ? stateStyles[issue.state] : undefined,
+          style: stateStyle,
           group: groupId,
           ...itemPeriodProps,
         };
@@ -300,9 +306,15 @@ const DepTimeline: React.FunctionComponent<DepTimelineProps> = ({
         .filter((x) => currentIds.includes(x.id))
         .filter((x) => {
           const currentItem = items.current.get(x.id);
+          // Compare the style and the class also. The colors of an issue can change
+          // after the graph finds a new project. If you do not compare the style, the
+          // timeline keeps the old colors.
           return (
             currentItem != undefined &&
-            (currentItem.content !== x.content || currentItem.start !== x.start)
+            (currentItem.content !== x.content ||
+              currentItem.start !== x.start ||
+              currentItem.style !== x.style ||
+              currentItem.className !== x.className)
           );
         });
       items.current.remove(idsToRemove);
@@ -315,7 +327,7 @@ const DepTimeline: React.FunctionComponent<DepTimelineProps> = ({
       timeline.current.setData({ groups: groups.current, items: items.current });
       timeline.current.fit({ animation: false });
     }
-  }, [issues, filterState]);
+  }, [issues, fieldInfo, filterState]);
 
   const fitTimeline = () => {
     if (timeline.current) {

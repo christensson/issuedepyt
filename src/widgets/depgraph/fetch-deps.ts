@@ -1,4 +1,4 @@
-import type { FieldInfo, FieldInfoField } from "../../../@types/field-info";
+import type { FieldInfo, FieldInfoField, ProjectFieldInfo } from "../../../@types/field-info";
 import type { HostAPI } from "../../../@types/globals";
 import type { Settings } from "../../../@types/settings";
 import type {
@@ -16,6 +16,7 @@ export type FollowDirections = Array<FollowDirection>;
 async function fetchIssueInfo(host: HostAPI, issueID: string): Promise<any> {
   const fields = `
     id,idReadable,summary,resolved,isDraft,
+    project(id,shortName),
     customFields(
       name,
       value(name,fullName,startDate,releaseDate,presentation,minutes,text),
@@ -26,7 +27,7 @@ async function fetchIssueInfo(host: HostAPI, issueID: string): Promise<any> {
           values(
             name,
             archived,
-            color(id,background,foreground)
+            color(background,foreground)
           )
         )
       )
@@ -41,12 +42,19 @@ async function fetchIssueInfo(host: HostAPI, issueID: string): Promise<any> {
   return issue;
 }
 
+// Do not request bundle values here.
+// A field selector applies to every custom field. It cannot select one field.
+// A request for bundle values returns the values of all bundle fields, for example
+// Priority, Subsystem and Fix versions. Each linked issue repeats these values.
+// This makes the response very large. Use fetchProjectFieldInfo to read the values
+// one time for each project.
 async function fetchIssueLinks(host: HostAPI, issueID: string): Promise<any> {
   const linkFields = `
     id,direction,
     linkType(name,sourceToTarget,targetToSource,directed,aggregation),
     issues(
       id,idReadable,summary,resolved,isDraft,
+      project(id,shortName),
       customFields(
         name,
         value(name,fullName,startDate,releaseDate,presentation,minutes,text),
@@ -77,11 +85,9 @@ const getCustomField = (
   return field;
 };
 
-const getCustomFieldValue = (
-  name: string | undefined,
-  fields: Array<{ name: string; value: any }>,
-): any => {
-  const field = getCustomField(name, fields);
+// Read the value of a custom field that is already found.
+// Use this function when the field is found by type and not by name.
+const getFieldValue = (field: any): any => {
   if (!field || field.value == null) {
     return null;
   }
@@ -147,6 +153,74 @@ const getCustomFieldValue = (
   return null;
 };
 
+const getCustomFieldValue = (
+  name: string | undefined,
+  fields: Array<{ name: string; value: any }>,
+): any => getFieldValue(getCustomField(name, fields));
+
+// The type of the state field of a project. YouTrack sends this type in the $type
+// member of the issue custom field. It does not send the type of the project custom
+// field. Do not use projectCustomField.$type. That type is StateProjectCustomField
+// and it never matches these values.
+const STATE_FIELD_TYPES = ["StateIssueCustomField", "StateMachineIssueCustomField"];
+
+// Find a custom field by name. Try an exact match first. Then try a match that
+// ignores the case. Different projects can use a different case for the same name.
+const findFieldByName = (customFields: Array<any>, name: string | undefined): any => {
+  if (!name) {
+    return undefined;
+  }
+  return (
+    customFields.find((field) => field?.name === name) ??
+    customFields.find((field) => field?.name?.toLowerCase() === name.toLowerCase())
+  );
+};
+
+// Find the state field of a project.
+// The configured name has priority. A project can have more than one field of a state
+// type, for example State and Verification State. Only the configured name tells which
+// field the user wants. If the name does not match, find the field by its type. This
+// makes the state field known also in a project that uses a different name.
+const resolveStateField = (customFields: Array<any>, settings: Settings): any =>
+  findFieldByName(customFields, settings?.stateField) ??
+  customFields.find((field) => STATE_FIELD_TYPES.includes(field?.$type));
+
+// Find the type field of a project.
+// A type field has no special $type. It is a usual enum field and looks the same as
+// Priority or Severity. Thus find it by name only. Do not guess. A wrong guess shows
+// incorrect values in the menus and can hide issues.
+const resolveTypeField = (customFields: Array<any>, settings: Settings): any =>
+  findFieldByName(customFields, settings?.typeField);
+
+// Read the value of a state or type field as a string.
+// A multi value field gives an array. An array is not a correct key for the filter.
+// Such a value would hide the issue. Thus accept a string only.
+const getFieldValueAsString = (field: any): string | undefined => {
+  const value = getFieldValue(field);
+  return typeof value === "string" ? value : undefined;
+};
+
+// Read the state and the type of one issue.
+// Use the field that is found for the project of this issue. The value and the colors
+// must come from the same field. If they come from different fields, no color and no
+// filter entry matches the value.
+const getStateAndType = (
+  rawIssue: any,
+  settings: Settings,
+): { state?: string; type?: string } => {
+  const customFields: Array<any> = rawIssue?.customFields ?? [];
+  const result: { state?: string; type?: string } = {};
+  const stateField = resolveStateField(customFields, settings);
+  if (stateField) {
+    result.state = getFieldValueAsString(stateField);
+  }
+  const typeField = resolveTypeField(customFields, settings);
+  if (typeField) {
+    result.type = getFieldValueAsString(typeField);
+  }
+  return result;
+};
+
 const getExtraFields = (
   fieldCsv: string | undefined,
   fields: Array<{ name: string; value: any }>,
@@ -162,6 +236,143 @@ const getExtraFields = (
   return customFields;
 };
 
+// A representative issue ID for each project that the graph contains.
+// Use it to read the field values of the project one time.
+export type ProjectRepresentatives = Map<string, string>;
+
+// Read the possible values of a field from the bundle of the project.
+// Return undefined if the field has no bundle. A field that is not a bundle field,
+// for example a text field or a date field, has no values. The user can configure
+// such a field by mistake. Do not let this condition stop the load of the graph.
+const parseBundleValues = (field: any): FieldInfoField["values"] | undefined => {
+  const values = field?.projectCustomField?.bundle?.values;
+  if (!Array.isArray(values) || values.length === 0) {
+    return undefined;
+  }
+  return Object.fromEntries(
+    values
+      .filter((value: any) => typeof value?.name === "string")
+      .map((value: any) => [
+        value.name.toLowerCase(),
+        {
+          name: value.name,
+          archived: !!value.archived,
+          background: value?.color?.background ?? "",
+          foreground: value?.color?.foreground ?? "",
+        },
+      ]),
+  );
+};
+
+// Store the field information of the project of one issue.
+// The raw issue must come from fetchIssueInfo. Only that request reads the bundles.
+// Each issue of a project gives the same field information. Thus read it one time.
+const registerProjectFieldInfo = (
+  fieldInfo: FieldInfo,
+  rawIssue: any,
+  settings: Settings,
+): void => {
+  const projectId: string | undefined = rawIssue?.project?.id;
+  if (!projectId || projectId in fieldInfo.projects) {
+    return;
+  }
+
+  const customFields: Array<any> = rawIssue?.customFields ?? [];
+  const entry: ProjectFieldInfo = {
+    projectId,
+    shortName: rawIssue?.project?.shortName,
+  };
+
+  const stateField = resolveStateField(customFields, settings);
+  const stateValues = stateField ? parseBundleValues(stateField) : undefined;
+  if (stateField && stateValues) {
+    entry.stateField = { name: stateField.name, values: stateValues };
+  }
+
+  const typeField = resolveTypeField(customFields, settings);
+  const typeValues = typeField ? parseBundleValues(typeField) : undefined;
+  if (typeField && typeValues) {
+    entry.typeField = { name: typeField.name, values: typeValues };
+  }
+
+  fieldInfo.projects[projectId] = entry;
+};
+
+// Read the field information of each project that is not known yet.
+// One request for each new project is sufficient. The links request does not read
+// bundles, because that makes the response too large.
+async function fetchMissingProjectFieldInfo(
+  host: HostAPI,
+  fieldInfo: FieldInfo,
+  projectReps: ProjectRepresentatives,
+  settings: Settings,
+): Promise<void> {
+  const missing = [...projectReps.entries()].filter(
+    ([projectId]) => !(projectId in fieldInfo.projects),
+  );
+  await Promise.all(
+    missing.map(async ([projectId, issueId]) => {
+      try {
+        const rawIssue = await fetchIssueInfo(host, issueId);
+        registerProjectFieldInfo(fieldInfo, rawIssue, settings);
+      } catch (error) {
+        // Continue without the colors of this project. The union gives a fallback.
+        console.log(`Failed to read field info for project ${projectId}`, error);
+      }
+    }),
+  );
+}
+
+// Add the values of one project to the union of values.
+const mergeFieldInto = (
+  target: FieldInfoField | undefined,
+  source: FieldInfoField,
+): FieldInfoField => {
+  if (!target) {
+    return { name: source.name, values: { ...source.values } };
+  }
+  const values = { ...target.values };
+  for (const [key, valueInfo] of Object.entries(source.values)) {
+    if (key in values) {
+      // The same value is in more than one project. Keep the first name and colors.
+      // Mark the value as archived only if all projects archive it. If one project
+      // still uses the value, the menus must show it. If the menus do not show it,
+      // the user cannot make the issues of that project visible again.
+      values[key] = {
+        ...values[key],
+        archived: values[key].archived && valueInfo.archived,
+      };
+    } else {
+      values[key] = valueInfo;
+    }
+  }
+  return { name: target.name, values };
+};
+
+// Build the union of the values of all projects. The menus use the union.
+// Start with the root project. Then use the other projects in a stable order.
+// A stable order prevents a change of the names and the colors at each refresh.
+const buildUnionFieldInfo = (fieldInfo: FieldInfo, rootProjectId?: string): FieldInfo => {
+  const union: FieldInfo = { projects: fieldInfo.projects };
+  const otherIds = Object.keys(fieldInfo.projects)
+    .filter((id) => id !== rootProjectId)
+    .sort();
+  const orderedIds =
+    rootProjectId && rootProjectId in fieldInfo.projects
+      ? [rootProjectId, ...otherIds]
+      : otherIds;
+  for (const id of orderedIds) {
+    const project = fieldInfo.projects[id];
+    if (project.stateField) {
+      union.stateField = mergeFieldInto(union.stateField, project.stateField);
+    }
+    if (project.typeField) {
+      union.typeField = mergeFieldInto(union.typeField, project.typeField);
+    }
+  }
+  return union;
+};
+
 async function fetchDepsRecursive(
   host: HostAPI,
   issueID: string,
@@ -171,6 +382,7 @@ async function fetchDepsRecursive(
   followDirs: FollowDirections,
   settings: Settings,
   issues: { [key: string]: IssueInfo },
+  projectReps: ProjectRepresentatives,
 ): Promise<any> {
   if (depth == maxDepth + 1) {
     return;
@@ -210,38 +422,42 @@ async function fetchDepsRecursive(
   });
 
   const linksFlat = linksToFollow.flatMap((link: any) =>
-    link.issues.map((issue: any) => ({
-      id: issue.id,
-      idReadable: issue.isDraft ? `Draft ${issue.id}` : issue.idReadable,
-      isDraft: issue.isDraft,
-      sourceId: issueID,
-      summary: issue.summary,
-      ...(settings?.typeField && {
-        type: getCustomFieldValue(settings.typeField, issue.customFields),
-      }),
-      ...(settings?.stateField && {
-        state: getCustomFieldValue(settings.stateField, issue.customFields),
-      }),
-      ...(settings?.sprintsField && {
-        sprints: getCustomFieldValue(settings.sprintsField, issue.customFields),
-      }),
-      ...(settings?.assigneeField && {
-        assignee: getCustomFieldValue(settings.assigneeField, issue.customFields),
-      }),
-      startDate: getCustomFieldValue(settings?.startDateField, issue.customFields),
-      dueDate: getCustomFieldValue(settings?.dueDateField, issue.customFields),
-      estimation: getCustomFieldValue(settings?.estimationField, issue.customFields),
-      resolved: issue.resolved,
-      direction: link.direction,
-      linkType: link.linkType.name,
-      aggregation: !!link.linkType.aggregation,
-      targetToSource: link.linkType.targetToSource,
-      sourceToTarget: link.linkType.sourceToTarget,
-      relation:
-        link.direction == "INWARD" ? link.linkType.targetToSource : link.linkType.sourceToTarget,
-      depth: depth,
-      extraFields: getExtraFields(settings?.extraCustomFields, issue.customFields),
-    })),
+    link.issues.map((issue: any) => {
+      // Keep one issue for each project. Use it later to read the field values of
+      // that project. The links request does not contain these values.
+      if (issue?.project?.id && !projectReps.has(issue.project.id)) {
+        projectReps.set(issue.project.id, issue.id);
+      }
+      return {
+        id: issue.id,
+        idReadable: issue.isDraft ? `Draft ${issue.id}` : issue.idReadable,
+        isDraft: issue.isDraft,
+        sourceId: issueID,
+        summary: issue.summary,
+        projectId: issue?.project?.id,
+        projectShortName: issue?.project?.shortName,
+        ...getStateAndType(issue, settings),
+        ...(settings?.sprintsField && {
+          sprints: getCustomFieldValue(settings.sprintsField, issue.customFields),
+        }),
+        ...(settings?.assigneeField && {
+          assignee: getCustomFieldValue(settings.assigneeField, issue.customFields),
+        }),
+        startDate: getCustomFieldValue(settings?.startDateField, issue.customFields),
+        dueDate: getCustomFieldValue(settings?.dueDateField, issue.customFields),
+        estimation: getCustomFieldValue(settings?.estimationField, issue.customFields),
+        resolved: issue.resolved,
+        direction: link.direction,
+        linkType: link.linkType.name,
+        aggregation: !!link.linkType.aggregation,
+        targetToSource: link.linkType.targetToSource,
+        sourceToTarget: link.linkType.sourceToTarget,
+        relation:
+          link.direction == "INWARD" ? link.linkType.targetToSource : link.linkType.sourceToTarget,
+        depth: depth,
+        extraFields: getExtraFields(settings?.extraCustomFields, issue.customFields),
+      };
+    }),
   );
   for (const link of linksFlat) {
     const isUpstream = relations.upstream.some(
@@ -280,6 +496,8 @@ async function fetchDepsRecursive(
         idReadable: link.isDraft ? `Draft ${link.id}` : link.idReadable,
         isDraft: link.isDraft,
         summary: link.summary,
+        projectId: link.projectId,
+        projectShortName: link.projectShortName,
         type: link.type,
         state: link.state,
         sprints: link.sprints,
@@ -347,7 +565,17 @@ async function fetchDepsRecursive(
     idsToFetch.push(...newLinks.map((link: IssueLink) => link.targetId));
   }
   const promises = idsToFetch.map((id: string) =>
-    fetchDepsRecursive(host, id, depth + 1, maxDepth, relations, followDirs, settings, issues),
+    fetchDepsRecursive(
+      host,
+      id,
+      depth + 1,
+      maxDepth,
+      relations,
+      followDirs,
+      settings,
+      issues,
+      projectReps,
+    ),
   );
   await Promise.all(promises);
   return;
@@ -360,57 +588,17 @@ export async function fetchIssueAndInfo(
 ): Promise<{ issue: IssueInfo; fieldInfo: FieldInfo }> {
   const issueInfo = await fetchIssueInfo(host, issueId);
 
-  let fieldInfo: FieldInfo = {};
-  const stateField = getCustomField(settings?.stateField, issueInfo.customFields);
-  const typeField = getCustomField(settings?.typeField, issueInfo.customFields);
-  if (stateField != undefined) {
-    Object.assign(fieldInfo, {
-      stateField: {
-        name: stateField.name,
-        values: Object.fromEntries(
-          stateField.projectCustomField.bundle.values.map((value: any) => [
-            value.name,
-            {
-              archived: value.archived,
-              colorId: value.color.id,
-              background: value.color.background,
-              foreground: value.color.foreground,
-            },
-          ]),
-        ),
-      },
-    });
-  }
-  if (typeField != undefined) {
-    Object.assign(fieldInfo, {
-      typeField: {
-        name: typeField.name,
-        values: Object.fromEntries(
-          typeField.projectCustomField.bundle.values.map((value: any) => [
-            value.name,
-            {
-              archived: value.archived,
-              colorId: value.color.id,
-              background: value.color.background,
-              foreground: value.color.foreground,
-            },
-          ]),
-        ),
-      },
-    });
-  }
+  const fieldInfo: FieldInfo = { projects: {} };
+  registerProjectFieldInfo(fieldInfo, issueInfo, settings);
 
   const issue: IssueInfo = {
     id: issueInfo.id,
     idReadable: issueInfo.isDraft ? `Draft ${issueInfo.id}` : issueInfo.idReadable,
     isDraft: issueInfo.isDraft,
     summary: issueInfo.summary,
-    ...(settings?.typeField && {
-      type: getCustomFieldValue(settings.typeField, issueInfo.customFields),
-    }),
-    ...(settings?.stateField && {
-      state: getCustomFieldValue(settings.stateField, issueInfo.customFields),
-    }),
+    projectId: issueInfo?.project?.id,
+    projectShortName: issueInfo?.project?.shortName,
+    ...getStateAndType(issueInfo, settings),
     ...(settings?.sprintsField && {
       sprints: getCustomFieldValue(settings.sprintsField, issueInfo.customFields),
     }),
@@ -430,7 +618,7 @@ export async function fetchIssueAndInfo(
     extraFields: getExtraFields(settings?.extraCustomFields, issueInfo.customFields),
   };
 
-  return { issue, fieldInfo };
+  return { issue, fieldInfo: buildUnionFieldInfo(fieldInfo, issue.projectId) };
 }
 
 export async function fetchDeps(
@@ -440,32 +628,53 @@ export async function fetchDeps(
   relations: Relations,
   followDirs: FollowDirections,
   settings: Settings,
-): Promise<{ [key: string]: IssueInfo }> {
+  fieldInfo: FieldInfo,
+): Promise<{ issues: { [key: string]: IssueInfo }; fieldInfo: FieldInfo }> {
   let issues = {
     [issue.id]: issue,
   };
-  await fetchDepsRecursive(host, issue.id, 1, maxDepth, relations, followDirs, settings, issues);
+  const newFieldInfo: FieldInfo = { projects: { ...fieldInfo.projects } };
+  const projectReps: ProjectRepresentatives = new Map();
+  await fetchDepsRecursive(
+    host,
+    issue.id,
+    1,
+    maxDepth,
+    relations,
+    followDirs,
+    settings,
+    issues,
+    projectReps,
+  );
+  await fetchMissingProjectFieldInfo(host, newFieldInfo, projectReps, settings);
 
-  return issues;
+  return { issues, fieldInfo: buildUnionFieldInfo(newFieldInfo, issue.projectId) };
 }
+
+// Find the project of the root issue. The root issue has depth 0.
+const getRootProjectId = (issues: { [key: string]: IssueInfo }): string | undefined =>
+  Object.values(issues).find((issue) => issue.depth === 0)?.projectId;
 
 export async function fetchDepsAndExtend(
   host: HostAPI,
   issueId: string,
   issues: { [key: string]: IssueInfo },
+  fieldInfo: FieldInfo,
   maxDepth: number,
   relations: Relations,
   followDirs: FollowDirections,
   settings: Settings,
-): Promise<{ [key: string]: IssueInfo }> {
+): Promise<{ issues: { [key: string]: IssueInfo }; fieldInfo: FieldInfo }> {
   if (!(issueId in issues)) {
     console.log(`Failed to fetch issues for ${issueId}: issue unknown`);
-    return issues;
+    return { issues, fieldInfo };
   }
 
   const issue = issues[issueId];
 
   const newIssues = Object.assign({}, issues);
+  const newFieldInfo: FieldInfo = { projects: { ...fieldInfo.projects } };
+  const projectReps: ProjectRepresentatives = new Map();
   const depsDepth = issue.depth + 1;
   const newMaxDepth = Math.max(maxDepth, depsDepth);
   await fetchDepsRecursive(
@@ -477,7 +686,13 @@ export async function fetchDepsAndExtend(
     followDirs,
     settings,
     newIssues,
+    projectReps,
   );
+  // The graph can now contain a new project. Read the field values of that project.
+  await fetchMissingProjectFieldInfo(host, newFieldInfo, projectReps, settings);
 
-  return newIssues;
+  return {
+    issues: newIssues,
+    fieldInfo: buildUnionFieldInfo(newFieldInfo, getRootProjectId(newIssues)),
+  };
 }

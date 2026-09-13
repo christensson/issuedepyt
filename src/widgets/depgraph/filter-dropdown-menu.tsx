@@ -6,15 +6,20 @@ import DropdownMenu from "@jetbrains/ring-ui-built/components/dropdown-menu/drop
 import React, { useRef, useState } from "react";
 import type { FieldInfo, FieldInfoKey } from "../../../@types/field-info";
 import type { FilterState, FilterStateKey } from "../../../@types/filter-state";
+import { getUsedValueKeys } from "./field-info-helpers";
+import type { IssueInfo } from "./issue-types.ts";
 import NestedMenuItem from "./nested-menu-item";
 
 interface FilterDropdownMenuProps {
   fieldInfo: FieldInfo;
   filterState: FilterState;
   setFilterState: (value: FilterState) => void;
+  issues: { [key: string]: IssueInfo };
   maxHeight?: number;
 }
 
+// The keys of the filter state are the value names in lower case.
+// They must agree with the keys in FieldInfoField.values.
 export const createFilterState = (fieldInfo: FieldInfo): FilterState => {
   const filterState: FilterState = {
     showOrphans: false,
@@ -26,18 +31,43 @@ export const createFilterState = (fieldInfo: FieldInfo): FilterState => {
     filterState[fieldName] = {};
     if (fieldInfoKey in fieldInfo) {
       const values = fieldInfo[fieldInfoKey]?.values || {};
-      for (const [valueName, valueProps] of Object.entries(values)) {
-        filterState[fieldName][valueName] = !valueProps.archived;
+      for (const [valueKey, valueProps] of Object.entries(values)) {
+        filterState[fieldName][valueKey] = !valueProps.archived;
       }
     }
   }
   return filterState;
 };
 
+// Add the new values of the field information to the filter state.
+// Keep the selection that the user made for the values that are already known.
+// The graph can find a new project at each load. Thus do not build the filter state
+// again from the start. If you do, the user loses the selection at each refresh.
+export const mergeFilterState = (prev: FilterState, fieldInfo: FieldInfo): FilterState => {
+  const next = createFilterState(fieldInfo);
+  const fields: Array<FilterStateKey> = ["type", "state"];
+  for (const fieldName of fields) {
+    const prevField = prev?.[fieldName];
+    const nextField = next[fieldName];
+    if (!prevField || !nextField) {
+      continue;
+    }
+    for (const [valueKey, checked] of Object.entries(prevField)) {
+      if (valueKey in nextField) {
+        nextField[valueKey] = checked;
+      }
+    }
+  }
+  next.showOrphans = prev.showOrphans;
+  next.showWhenLinksUnknown = prev.showWhenLinksUnknown;
+  return next;
+};
+
 const FilterDropdownMenu: React.FunctionComponent<FilterDropdownMenuProps> = ({
   fieldInfo,
   filterState,
   setFilterState,
+  issues,
   maxHeight,
 }) => {
   const [open, setOpen] = useState<boolean>(false);
@@ -54,21 +84,27 @@ const FilterDropdownMenu: React.FunctionComponent<FilterDropdownMenuProps> = ({
     const fieldInfoKey: FieldInfoKey = `${fieldName}Field`;
     if (fieldInfo?.[fieldInfoKey] && filterState?.[fieldName]) {
       const field = fieldInfo[fieldInfoKey];
+      // Show the values that the loaded issues use. The union of all projects can
+      // contain many values that no issue in the graph has.
+      const usedKeys = getUsedValueKeys(issues, fieldName);
       const submenuItems = [];
-      for (const [valueName, valueProps] of Object.entries(field.values)) {
-        if (valueProps.archived) {
+      const sortedValues = Object.entries(field.values).sort(([, a], [, b]) =>
+        a.name.localeCompare(b.name),
+      );
+      for (const [valueKey, valueProps] of sortedValues) {
+        if (valueProps.archived || !usedKeys.has(valueKey)) {
           continue;
         }
         submenuItems.push({
           rgItemType: DropdownMenu.ListProps.Type.CUSTOM,
           template: (
             <Checkbox
-              label={`Show ${valueName}`}
-              checked={filterState?.[fieldName][valueName]}
+              label={`Show ${valueProps.name}`}
+              checked={filterState?.[fieldName][valueKey]}
               onChange={(e: any) => {
                 const newState: FilterState = { ...filterState };
-                const fieldStateInfo = newState?.[fieldName] || {};
-                fieldStateInfo[valueName] = e.target.checked;
+                newState[fieldName] = { ...(filterState?.[fieldName] || {}) };
+                newState[fieldName][valueKey] = e.target.checked;
                 setFilterState(newState);
               }}
             />

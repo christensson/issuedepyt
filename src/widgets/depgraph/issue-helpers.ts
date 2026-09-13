@@ -1,17 +1,27 @@
 import { IssueInfo, IssueLink, IssuePeriod } from "./issue-types.ts";
-import { FilterState } from "../../../@types/filter-state";
+import { FilterFieldState, FilterState } from "../../../@types/filter-state";
 import { calcBusinessDays } from "./time-utils.ts";
+
+// Test if the filter shows one field value.
+// An unknown value stays visible. The user must hide a value with the menu only.
+// If an unknown value made the issue invisible, the graph would lose issues without
+// a message. This occurs when a project uses a value that no other project has.
+const isValueVisible = (values: FilterFieldState, value: string | undefined): boolean => {
+  if (!value) {
+    return true;
+  }
+  const valueKey = value.toLowerCase();
+  return !(valueKey in values) || values[valueKey];
+};
 
 export const filterIssues = (filter: FilterState, issues: Record<string, IssueInfo>) => {
   const filteredIssues = Object.fromEntries(
     Object.entries(issues).filter(([key, issue]) => {
       const state = filter?.state || {};
       const type = filter?.type || {};
-      const stateValue = issue?.state;
-      const typeValue = issue?.type;
       return (
-        (stateValue == undefined || state[stateValue]) &&
-        (typeValue == undefined || type[typeValue]) &&
+        isValueVisible(state, issue?.state) &&
+        isValueVisible(type, issue?.type) &&
         (filter.showWhenLinksUnknown || issue.linksKnown)
       );
     })

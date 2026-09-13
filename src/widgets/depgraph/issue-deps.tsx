@@ -14,7 +14,7 @@ import Select from "@jetbrains/ring-ui-built/components/select/select";
 import Toggle, { Size as ToggleSize } from "@jetbrains/ring-ui-built/components/toggle/toggle";
 import Tooltip from "@jetbrains/ring-ui-built/components/tooltip/tooltip";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import type { FieldInfo, FieldInfoKey } from "../../../@types/field-info";
+import { EMPTY_FIELD_INFO, type FieldInfo, type FieldInfoKey } from "../../../@types/field-info";
 import type { FilterState } from "../../../@types/filter-state";
 import type { FollowSettings } from "../../../@types/follow-settings";
 import { GraphLoadSettings } from "../../../@types/graph-context";
@@ -34,7 +34,7 @@ import DraggableHeightControl from "./draggable-height-control";
 import exportData from "./export";
 import type { FollowDirection, FollowDirections } from "./fetch-deps";
 import { fetchDeps, fetchDepsAndExtend, fetchIssueAndInfo } from "./fetch-deps";
-import FilterDropdownMenu, { createFilterState } from "./filter-dropdown-menu";
+import FilterDropdownMenu, { mergeFilterState } from "./filter-dropdown-menu";
 import { storeContextGraphSettings } from "./graph-context-ops";
 import IssueInfoCard from "./issue-info-card";
 import type { DirectionType, IssueInfo, IssueLink, Relation, Relations } from "./issue-types";
@@ -114,7 +114,7 @@ const IssueDeps: React.FunctionComponent<IssueDepsProps> = ({
   const [selectedNode, setSelectedNode] = useState<string | null>(null);
   const [highlightedNodes, setHighlightedNodes] = useState<Array<string> | null>(null);
   const [maxDepth, setMaxDepth] = useState<number>(DEFAULT_MAX_DEPTH);
-  const [fieldInfo, setFieldInfo] = useState<FieldInfo>({});
+  const [fieldInfo, setFieldInfo] = useState<FieldInfo>(EMPTY_FIELD_INFO);
   const [issueData, setIssueData] = useState<{ [key: string]: IssueInfo }>({});
   const [filterState, setFilterState] = useState<FilterState>({
     showOrphans: false,
@@ -186,35 +186,51 @@ const IssueDeps: React.FunctionComponent<IssueDepsProps> = ({
     setNote(createLoadingNote("Loading dependencies..."));
     console.log(`Fetching deps for root ${issueId}...`);
 
-    const { issue: issueInfo, fieldInfo: fieldInfoData } = await fetchIssueAndInfo(
-      host,
-      issueId,
-      settings,
-    );
-    const issues = await fetchDeps(host, issueInfo, maxDepth, relations, followDirs, settings);
-    setFilterState(createFilterState(fieldInfoData));
-    setFieldInfo(fieldInfoData);
-    if (useDynamicGraphHeight && !initialLoadDone.current) {
-      activateGraphHeight(GRAPH_INITIAL_HEIGHT);
-    }
-    initialLoadDone.current = true;
-    console.log("Fetched issues from root:", issues);
-    // Preserve user-toggled showUpstream/showDownstream from previous data.
-    setIssueData((prevIssueData) => {
-      for (const id of Object.keys(issues)) {
-        if (id in prevIssueData) {
-          issues[id].showUpstream = prevIssueData[id].showUpstream;
-          issues[id].showDownstream = prevIssueData[id].showDownstream;
-        }
+    try {
+      const { issue: issueInfo, fieldInfo: rootFieldInfo } = await fetchIssueAndInfo(
+        host,
+        issueId,
+        settings,
+      );
+      // Use the field information of all projects in the graph, not only of the root
+      // project. The filter hides an issue if the filter has no entry for its state.
+      const { issues, fieldInfo: fieldInfoData } = await fetchDeps(
+        host,
+        issueInfo,
+        maxDepth,
+        relations,
+        followDirs,
+        settings,
+        rootFieldInfo,
+      );
+      setFilterState((prev) => mergeFilterState(prev, fieldInfoData));
+      setFieldInfo(fieldInfoData);
+      if (useDynamicGraphHeight && !initialLoadDone.current) {
+        activateGraphHeight(GRAPH_INITIAL_HEIGHT);
       }
-      return issues;
-    });
-    // Remove highlight.
-    setHighlightedNodes(null);
-    // Set selected node to the root issue if none selected already.
-    setSelectedNode((oldId) => (oldId === null ? issueInfo.id : oldId));
+      initialLoadDone.current = true;
+      console.log("Fetched issues from root:", issues);
+      // Preserve user-toggled showUpstream/showDownstream from previous data.
+      setIssueData((prevIssueData) => {
+        for (const id of Object.keys(issues)) {
+          if (id in prevIssueData) {
+            issues[id].showUpstream = prevIssueData[id].showUpstream;
+            issues[id].showDownstream = prevIssueData[id].showDownstream;
+          }
+        }
+        return issues;
+      });
+      // Remove highlight.
+      setHighlightedNodes(null);
+      // Set selected node to the root issue if none selected already.
+      setSelectedNode((oldId) => (oldId === null ? issueInfo.id : oldId));
 
-    setNote(null);
+      setNote(null);
+    } catch (error) {
+      // Always remove the loading note. If the note stays, the widget looks stopped.
+      console.log(`Failed to fetch deps for root ${issueId}`, error);
+      setNote(createErrorNote("Failed to load dependencies."));
+    }
   }, [host, issueId, maxDepth, relations, settings, graphLoadSettings, useDynamicGraphHeight]);
 
   const loadIssueDeps = useCallback(
@@ -222,19 +238,30 @@ const IssueDeps: React.FunctionComponent<IssueDepsProps> = ({
       console.log(`Fetching deps for ${issueId}...`);
       setNote(createLoadingNote("Loading dependencies..."));
       const followDirs: FollowDirections = getFollowDirections(graphLoadSettings.followSettings);
-      const issues = await fetchDepsAndExtend(
-        host,
-        issueId,
-        issueData,
-        maxDepth,
-        relations,
-        followDirs,
-        settings,
-      );
-      setIssueData(issues);
-      setNote(null);
+      try {
+        // The new issues can belong to a project that the graph did not contain.
+        // Thus take the new field information and add its values to the filter.
+        const { issues, fieldInfo: newFieldInfo } = await fetchDepsAndExtend(
+          host,
+          issueId,
+          issueData,
+          fieldInfo,
+          maxDepth,
+          relations,
+          followDirs,
+          settings,
+        );
+        setFieldInfo(newFieldInfo);
+        setFilterState((prev) => mergeFilterState(prev, newFieldInfo));
+        setIssueData(issues);
+        setNote(null);
+      } catch (error) {
+        // Always remove the loading note. If the note stays, the widget looks stopped.
+        console.log(`Failed to fetch deps for ${issueId}`, error);
+        setNote(createErrorNote("Failed to load dependencies."));
+      }
     },
-    [host, issueData, maxDepth, relations, settings, graphLoadSettings],
+    [host, issueData, fieldInfo, maxDepth, relations, settings, graphLoadSettings],
   );
 
   const isSelectedNodeAnIssue = (
@@ -395,6 +422,7 @@ const IssueDeps: React.FunctionComponent<IssueDepsProps> = ({
               fieldInfo={fieldInfo}
               filterState={filterState}
               setFilterState={setFilterState}
+              issues={issueData}
               maxHeight={graphHeight}
             />
             {!isSinglePageApp && (

@@ -15,7 +15,7 @@ import klay from "cytoscape-klay";
 // @ts-ignore - No TypeScript definitions available
 import fcose from "cytoscape-fcose";
 // @ts-ignore - No TypeScript definitions available
-import type { FieldInfo, FieldInfoField } from "../../../@types/field-info";
+import type { FieldInfo } from "../../../@types/field-info";
 import type { FilterState } from "../../../@types/filter-state";
 import type {
   GraphViewSettings,
@@ -23,6 +23,7 @@ import type {
   NodeLabelOptions,
 } from "../../../@types/graph-view-settings";
 import { Color, ColorPaletteItem, hexToRgb, rgbToHex } from "./colors";
+import { getIssueStateColor } from "./field-info-helpers";
 import { filterIssues } from "./issue-helpers";
 import type { IssueInfo, IssueLink } from "./issue-types";
 
@@ -105,26 +106,6 @@ interface DepGraphProps extends React.PropsWithChildren {
 const FONT_FAMILY = "system-ui, Arial, sans-serif";
 const FONT_FAMILY_MONOSPACE =
   'Menlo, "Bitstream Vera Sans Mono", "Ubuntu Mono", Consolas, "Courier New", Courier, monospace';
-
-const getColor = (
-  state: string | undefined,
-  stateFieldInfo: FieldInfoField | undefined,
-): ColorPaletteItem | undefined => {
-  if (stateFieldInfo && state) {
-    const stateKey = Object.keys(stateFieldInfo.values).find(
-      (x) => x.toLowerCase() === state.toLowerCase(),
-    );
-    const colorEntry = stateKey != undefined ? stateFieldInfo.values[stateKey] : undefined;
-    if (colorEntry) {
-      return {
-        bg: colorEntry.background,
-        fg: colorEntry.foreground,
-      };
-    }
-  }
-
-  return undefined;
-};
 
 const getSelectedColor = (colorEntry: ColorPaletteItem): ColorPaletteItem => {
   // Check if bright or dark color by checking the intensity of the foreground color.
@@ -366,7 +347,7 @@ const getGraphObjects = (
     .filter((issue: IssueInfo) => visited.has(issue.id))
     // Transform issues to graph nodes.
     .map((issue: IssueInfo) => {
-      const colorEntry = getColor(issue.state, fieldInfo?.stateField);
+      const colorEntry = getIssueStateColor(issue, fieldInfo);
       const node: ElementDefinition = {
         data: {
           id: issue.id,
@@ -487,7 +468,9 @@ const DepGraph: React.FunctionComponent<DepGraphProps> = ({
               "font-size": "12px",
               "font-family": FONT_FAMILY,
               "text-opacity": 1,
-              "background-color": (ele: any) => ele.data("backgroundColor") || Color.SecondaryColor,
+              // A state with no color uses a neutral background. Do not use a dark
+              // background here. Dark text on a dark background is not legible.
+              "background-color": (ele: any) => ele.data("backgroundColor") || Color.ContentBackgroundColor,
               color: (ele: any) => ele.data("fontColor") || Color.TextColor,
               "border-width": 2,
               "border-color": Color.SecondaryColor,

@@ -42,6 +42,8 @@ export interface IssueInfo {
   idReadable: string;
   isDraft: boolean;
   summary: string;
+  projectId?: string; // Internal project ID. A draft can have no project.
+  projectShortName?: string;
   type?: string;
   state?: string;
   sprints?: Array<SprintType>;

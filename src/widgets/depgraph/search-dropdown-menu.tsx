@@ -6,6 +6,7 @@ import Input from "@jetbrains/ring-ui-built/components/input/input";
 import React, { useRef, useState } from "react";
 import type { FieldInfo, FieldInfoKey } from "../../../@types/field-info";
 import type { Settings } from "../../../@types/settings";
+import { getUsedValueKeys } from "./field-info-helpers";
 import type { IssueInfo } from "./issue-types";
 import NestedMenuItem from "./nested-menu-item";
 
@@ -74,9 +75,15 @@ const SearchDropdownMenu: React.FunctionComponent<SearchDropdownMenuProps> = ({
   for (const [fieldName, fieldInfoKey] of fields) {
     if (fieldInfo?.[fieldInfoKey]) {
       const field = fieldInfo[fieldInfoKey];
+      // Show the values that the loaded issues use. The union of all projects can
+      // contain many values that no issue in the graph has.
+      const usedKeys = getUsedValueKeys(issueData, fieldName);
       const submenuItems = [];
-      for (const [valueName, valueProps] of Object.entries(field.values)) {
-        if (valueProps.archived) {
+      const sortedValues = Object.entries(field.values).sort(([, a], [, b]) =>
+        a.name.localeCompare(b.name),
+      );
+      for (const [valueKey, valueProps] of sortedValues) {
+        if (valueProps.archived || !usedKeys.has(valueKey)) {
           continue;
         }
         submenuItems.push({
@@ -86,11 +93,14 @@ const SearchDropdownMenu: React.FunctionComponent<SearchDropdownMenuProps> = ({
               inline
               onClick={(e: any) =>
                 setHighlightedNodes(
-                  findNodes((x: IssueInfo) => x[fieldName] === valueName, issueData),
+                  findNodes(
+                    (x: IssueInfo) => x[fieldName]?.toLowerCase() === valueKey,
+                    issueData,
+                  ),
                 )
               }
             >
-              Highlight {valueName}
+              Highlight {valueProps.name}
             </Button>
           ),
         });
