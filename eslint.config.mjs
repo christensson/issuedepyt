@@ -1,4 +1,5 @@
 import { fixupConfigRules } from "@eslint/compat";
+import eslintConfigPrettier from "eslint-config-prettier/flat";
 import reactRefresh from "eslint-plugin-react-refresh";
 import globals from "globals";
 import tseslint from "typescript-eslint";
@@ -29,6 +30,10 @@ export default tseslint.config(
     ),
   ),
   ...tseslint.configs.recommended,
+  // Turn off the rules that decide the layout of the code. Prettier decides it.
+  // Keep this entry after the shared configuration and before the local rules, so
+  // that a local rule always wins.
+  eslintConfigPrettier,
   {
     plugins: {
       "react-refresh": reactRefresh,
@@ -49,7 +54,11 @@ export default tseslint.config(
           allowConstantExport: true,
         },
       ],
-      "react/jsx-no-literals": "off"
+      "react/jsx-no-literals": "off",
+      // eslint-config-prettier turns curly off because of its multi-line option.
+      // The option here is all, and all does not disagree with Prettier. Thus keep
+      // the rule.
+      curly: ["error", "all"],
     }
   },
   {
