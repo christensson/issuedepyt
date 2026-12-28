@@ -22,11 +22,19 @@ import type {
   LayoutOptions,
   NodeLabelOptions,
 } from "../../../@types/graph-view-settings";
-import { Color, ColorPaletteItem, hexToRgb, rgbToHex } from "./colors";
+import {
+  ColorPaletteItem,
+  DARK_GRAPH_PALETTE,
+  GraphPalette,
+  hexToRgb,
+  LIGHT_GRAPH_PALETTE,
+  rgbToHex,
+} from "./colors";
 import { getAssigneeLabel, getAssignees, isAssigneeKnown } from "./assignee-helpers";
 import { getIssueStateColor } from "./field-info-helpers";
 import { filterIssues } from "./issue-helpers";
 import type { IssueInfo, IssueLink } from "./issue-types";
+import type { ResolvedTheme } from "./theme";
 
 const GRAPH_PADDING = 20;
 
@@ -102,11 +110,41 @@ interface DepGraphProps extends React.PropsWithChildren {
   setSelectedNode: (nodeId: string) => void;
   onOpenNode: (nodeId: string) => void;
   onRequestGrow?: (neededHeight: number) => void;
+  theme: ResolvedTheme;
 }
 
 const FONT_FAMILY = "system-ui, Arial, sans-serif";
 const FONT_FAMILY_MONOSPACE =
   'Menlo, "Bitstream Vera Sans Mono", "Ubuntu Mono", Consolas, "Courier New", Courier, monospace';
+
+const getGraphPalette = (theme: ResolvedTheme): GraphPalette =>
+  theme === "dark" ? DARK_GRAPH_PALETTE : LIGHT_GRAPH_PALETTE;
+
+const getNodeThemeStyle = (palette: GraphPalette): Css.Node => ({
+  // A state with no color uses the neutral surface of the resolved theme so
+  // its label stays legible.
+  "background-color": (ele) => ele.data("backgroundColor") || palette.nodeBackground,
+  color: (ele) => ele.data("fontColor") || palette.nodeText,
+  "border-color": palette.nodeBorder,
+});
+
+const getSelectedNodeThemeStyle = (palette: GraphPalette): Css.Node => ({
+  "outline-color": palette.selectionOutline,
+});
+
+const getEdgeThemeStyle = (palette: GraphPalette): Css.Edge => ({
+  "line-color": palette.edgeLine,
+  "target-arrow-color": palette.edgeLine,
+  "source-arrow-color": palette.edgeLine,
+  "text-background-color": palette.edgeLabelBackground,
+  color: palette.edgeLabelText,
+});
+
+const getSelectedEdgeThemeStyle = (palette: GraphPalette): Css.Edge => ({
+  "line-color": palette.edgeSelectedLine,
+  "target-arrow-color": palette.edgeSelectedLine,
+  "source-arrow-color": palette.edgeSelectedLine,
+});
 
 const getSelectedColor = (colorEntry: ColorPaletteItem): ColorPaletteItem => {
   // Check if bright or dark color by checking the intensity of the foreground color.
@@ -383,8 +421,10 @@ const DepGraph: React.FunctionComponent<DepGraphProps> = ({
   setSelectedNode,
   onOpenNode,
   onRequestGrow,
+  theme,
   children,
 }) => {
+  const tooltipTheme = theme === "dark" ? Theme.DARK : Theme.LIGHT;
   const containerRef = useRef<HTMLDivElement>(null);
   const cyRef = useRef<Core | null>(null);
   const pendingFit = useRef(false);
@@ -458,6 +498,7 @@ const DepGraph: React.FunctionComponent<DepGraphProps> = ({
   // Initialize Cytoscape.
   useEffect(() => {
     if (containerRef.current && !cyRef.current) {
+      const palette = getGraphPalette(theme);
       const nodeLabelOpts = graphViewSettings.nodeLabelOptions;
       const layoutOpts = graphViewSettings.layoutOptions;
       const shortLabel =
@@ -476,13 +517,11 @@ const DepGraph: React.FunctionComponent<DepGraphProps> = ({
               "font-size": "12px",
               "font-family": FONT_FAMILY,
               "text-opacity": 1,
-              // A state with no color uses a neutral background. Do not use a dark
-              // background here. Dark text on a dark background is not legible.
               "background-color": (ele: any) =>
-                ele.data("backgroundColor") || Color.ContentBackgroundColor,
-              color: (ele: any) => ele.data("fontColor") || Color.TextColor,
+                ele.data("backgroundColor") || palette.nodeBackground,
+              color: (ele: any) => ele.data("fontColor") || palette.nodeText,
               "border-width": 2,
-              "border-color": Color.SecondaryColor,
+              "border-color": palette.nodeBorder,
               padding: shortLabel ? "5px" : "10px",
               width: calcNodeWidth,
               height: calcNodeHeight,
@@ -502,7 +541,7 @@ const DepGraph: React.FunctionComponent<DepGraphProps> = ({
             style: {
               "outline-width": 4,
               "outline-offset": 4,
-              "outline-color": Color.TextColor,
+              "outline-color": palette.selectionOutline,
               "outline-style": "solid",
               "outline-opacity": 0.8,
             } as Css.Node,
@@ -511,15 +550,16 @@ const DepGraph: React.FunctionComponent<DepGraphProps> = ({
             selector: "edge",
             style: {
               width: 0.5,
-              "line-color": Color.LinkColor,
-              "target-arrow-color": Color.LinkColor,
-              "source-arrow-color": Color.LinkColor,
+              "line-color": palette.edgeLine,
+              "target-arrow-color": palette.edgeLine,
+              "source-arrow-color": palette.edgeLine,
               "curve-style": "bezier",
               label: "data(label)",
+              color: palette.edgeLabelText,
               "font-size": "11px",
               "text-rotation": layoutOpts.horizontalEdgeLabels ? 0 : "autorotate",
               "text-margin-y": (ele: any) => ele.data("textMarginY") || 0,
-              "text-background-color": "#ffffff",
+              "text-background-color": palette.edgeLabelBackground,
               "text-background-opacity": 0.8,
               "text-background-padding": "2px",
             },
@@ -539,9 +579,9 @@ const DepGraph: React.FunctionComponent<DepGraphProps> = ({
           {
             selector: "edge:selected",
             style: {
-              "line-color": Color.LinkHoverColor,
-              "target-arrow-color": Color.LinkHoverColor,
-              "source-arrow-color": Color.LinkHoverColor,
+              "line-color": palette.edgeSelectedLine,
+              "target-arrow-color": palette.edgeSelectedLine,
+              "source-arrow-color": palette.edgeSelectedLine,
             },
           },
         ],
@@ -567,7 +607,20 @@ const DepGraph: React.FunctionComponent<DepGraphProps> = ({
 
       cyRef.current = cy;
     }
-  }, []);
+  }, [theme]);
+
+  // Recolor the existing graph when the resolved theme changes.
+  useEffect(() => {
+    const cy = cyRef.current;
+    if (!cy) {
+      return;
+    }
+    const palette = getGraphPalette(theme);
+    cy.style().selector("node").style(getNodeThemeStyle(palette)).update();
+    cy.style().selector("node:selected").style(getSelectedNodeThemeStyle(palette)).update();
+    cy.style().selector("edge").style(getEdgeThemeStyle(palette)).update();
+    cy.style().selector("edge:selected").style(getSelectedEdgeThemeStyle(palette)).update();
+  }, [theme]);
 
   // Keep Cytoscape's internal size tracking in sync with the container.
   useEffect(() => {
@@ -677,7 +730,7 @@ const DepGraph: React.FunctionComponent<DepGraphProps> = ({
       });
       layout.run();
     }
-  }, [graphViewSettings]);
+  }, [graphViewSettings.layoutOptions, graphViewSettings.nodeLabelOptions]);
 
   // Update event handlers when callbacks change.
   useEffect(() => {
@@ -728,7 +781,13 @@ const DepGraph: React.FunctionComponent<DepGraphProps> = ({
 
       updateSelectedNodes(selectedIssueId, highlightedIssueIds);
     }
-  }, [issues, fieldInfo, filterState, graphViewSettings]);
+  }, [
+    issues,
+    fieldInfo,
+    filterState,
+    graphViewSettings.layoutOptions,
+    graphViewSettings.nodeLabelOptions,
+  ]);
 
   // Update selection when selectedIssueId or highlightedIssueIds change
   useEffect(() => {
@@ -777,16 +836,16 @@ const DepGraph: React.FunctionComponent<DepGraphProps> = ({
       {children}
       <div className="dep-graph-controls">
         <Group>
-          <Tooltip title={"Zoom in"} theme={Theme.LIGHT}>
+          <Tooltip title={"Zoom in"} theme={tooltipTheme}>
             <Button icon={ZoomInIcon} onClick={() => zoomGraph(1.1)} />
           </Tooltip>
-          <Tooltip title={"Zoom out"} theme={Theme.LIGHT}>
+          <Tooltip title={"Zoom out"} theme={tooltipTheme}>
             <Button icon={ZoomOutIcon} onClick={() => zoomGraph(0.9)} />
           </Tooltip>
-          <Tooltip title={"Center selected"} theme={Theme.LIGHT}>
+          <Tooltip title={"Center selected"} theme={tooltipTheme}>
             <Button icon={LocateIcon} onClick={() => focusGraph()} />
           </Tooltip>
-          <Tooltip title={"Zoom to fit"} theme={Theme.LIGHT}>
+          <Tooltip title={"Zoom to fit"} theme={tooltipTheme}>
             <Button icon={FullscreenIcon} onClick={() => fitGraph()} />
           </Tooltip>
         </Group>

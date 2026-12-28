@@ -24,6 +24,7 @@ import { getFieldValueInfo } from "./field-info-helpers.ts";
 import { filterIssues } from "./issue-helpers.ts";
 import { calcBusinessDays, durationToDays, isPastDate } from "./time-utils.ts";
 import { getIssueWork, getIssueStartEnd } from "./issue-helpers.ts";
+import type { ResolvedTheme } from "./theme.ts";
 
 interface DepTimelineProps {
   issues: { [id: string]: IssueInfo };
@@ -32,6 +33,7 @@ interface DepTimelineProps {
   filterState: FilterState;
   setSelectedNode: (nodeId: string) => void;
   onOpenNode: (nodeId: string) => void;
+  theme: ResolvedTheme;
 }
 
 const FONT_FAMILY = "system-ui, Arial, sans-serif";
@@ -98,7 +100,9 @@ const DepTimeline: React.FunctionComponent<DepTimelineProps> = ({
   filterState,
   setSelectedNode,
   onOpenNode,
+  theme,
 }) => {
+  const tooltipTheme = theme === "dark" ? Theme.DARK : Theme.LIGHT;
   const containerRef = useRef<HTMLDivElement>(null);
   const timeline = useRef<VisTimeline>(null);
   const items = useRef<DataSet<TimelineItem>>(new DataSet());
@@ -359,10 +363,10 @@ const DepTimeline: React.FunctionComponent<DepTimelineProps> = ({
     <div ref={containerRef} className="dep-timeline">
       <div className="dep-timeline-controls">
         <Group>
-          <Tooltip title={"Zoom to focus on selected item"} theme={Theme.LIGHT}>
+          <Tooltip title={"Zoom to focus on selected item"} theme={tooltipTheme}>
             <Button icon={SearchIcon} onClick={() => focusSelected()} />
           </Tooltip>
-          <Tooltip title={"Zoom to fit all items into view"} theme={Theme.LIGHT}>
+          <Tooltip title={"Zoom to fit all items into view"} theme={tooltipTheme}>
             <Button icon={FullscreenIcon} onClick={() => fitTimeline()} />
           </Tooltip>
         </Group>

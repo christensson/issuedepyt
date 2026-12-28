@@ -14,6 +14,8 @@ import type { Settings } from "../../../@types/settings";
 import IssueDeps from "../depgraph/issue-deps";
 import { host } from "../global/ytApp";
 import { openGraphPage } from "../issuedepyt-page/open-page";
+import { mergeGraphContext } from "../depgraph/graph-context-ops";
+import { useResolvedTheme } from "../depgraph/theme";
 
 const issue = YTApp.entity;
 
@@ -26,6 +28,7 @@ const AppComponent: React.FunctionComponent = () => {
   const [graphViewSettings, setGraphViewSettings] =
     useState<GraphViewSettings>(defaultGraphViewSettings);
   const [note, setNote] = useState<NoteProps | null>(null);
+  const resolvedTheme = useResolvedTheme(graphViewSettings.theme);
 
   useMemo(() => {
     if (!graphVisible && settings?.autoLoadDeps) {
@@ -47,28 +50,13 @@ const AppComponent: React.FunctionComponent = () => {
       .then((resp) => {
         const graphContext = resp.graphContext;
         console.log("Got graph context", graphContext);
-        if (graphContext?.followSettings) {
-          setGraphLoadSettings((prev) => ({
-            ...prev,
-            followSettings: {
-              ...prev.followSettings,
-              ...graphContext.followSettings,
-            },
-          }));
-        }
-        if (graphContext?.layoutOptions || graphContext?.nodeLabelOptions) {
-          setGraphViewSettings((prev) => ({
-            ...prev,
-            layoutOptions: {
-              ...prev.layoutOptions,
-              ...graphContext?.layoutOptions,
-            },
-            nodeLabelOptions: {
-              ...prev.nodeLabelOptions,
-              ...graphContext?.nodeLabelOptions,
-            },
-          }));
-        }
+        const merged = mergeGraphContext(
+          graphContext,
+          defaultGraphLoadSettings,
+          defaultGraphViewSettings,
+        );
+        setGraphLoadSettings(merged.graphLoadSettings);
+        setGraphViewSettings(merged.graphViewSettings);
       });
   }, [host]);
 
@@ -155,6 +143,7 @@ const AppComponent: React.FunctionComponent = () => {
           graphHeight={graphHeight}
           setGraphHeight={setGraphHeight}
           useDynamicGraphHeight={true}
+          theme={resolvedTheme}
         />
       )}
     </div>

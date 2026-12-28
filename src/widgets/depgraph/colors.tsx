@@ -79,6 +79,41 @@ export interface ColorPaletteItem {
   bg: string;
 }
 
+export interface GraphPalette {
+  nodeBackground: string;
+  nodeText: string;
+  nodeBorder: string;
+  selectionOutline: string;
+  edgeLine: string;
+  edgeSelectedLine: string;
+  edgeLabelBackground: string;
+  edgeLabelText: string;
+}
+
+export const LIGHT_GRAPH_PALETTE: GraphPalette = {
+  nodeBackground: Color.ContentBackgroundColor,
+  nodeText: Color.TextColor,
+  nodeBorder: Color.SecondaryColor,
+  selectionOutline: Color.TextColor,
+  edgeLine: Color.LinkColor,
+  edgeSelectedLine: Color.LinkHoverColor,
+  edgeLabelBackground: "#ffffff",
+  edgeLabelText: "#000000",
+};
+
+// The dark palette follows Ring UI's dark variables. The canvas itself is pure
+// black from the stylesheet, while nodes and edge labels use the dark surfaces.
+export const DARK_GRAPH_PALETTE: GraphPalette = {
+  nodeBackground: "#2b2d30",
+  nodeText: "#ffffff",
+  nodeBorder: "#9da0a8",
+  selectionOutline: "#ffffff",
+  edgeLine: "#99bbff",
+  edgeSelectedLine: "#6b9bfa",
+  edgeLabelBackground: "#1e1f22",
+  edgeLabelText: "#ffffff",
+};
+
 /* Colors from https://www.jetbrains.com/help/youtrack/devportal/Color-Indices.html */
 export const COLOR_PALETTE: ColorPaletteItem[] = [
   /* 0 */ { fg: "#444", bg: "#fff" },

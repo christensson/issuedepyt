@@ -18,7 +18,11 @@ import { EMPTY_FIELD_INFO, type FieldInfo, type FieldInfoKey } from "../../../@t
 import type { FilterState } from "../../../@types/filter-state";
 import type { FollowSettings } from "../../../@types/follow-settings";
 import { GraphLoadSettings } from "../../../@types/graph-context";
-import type { GraphViewSettings, HierarchicalDirection } from "../../../@types/graph-view-settings";
+import type {
+  GraphViewSettings,
+  HierarchicalDirection,
+  ThemeSetting,
+} from "../../../@types/graph-view-settings";
 import {
   createErrorNote,
   createLoadingNote,
@@ -40,6 +44,7 @@ import IssueInfoCard from "./issue-info-card";
 import type { DirectionType, IssueInfo, IssueLink, Relation, Relations } from "./issue-types";
 import OptionsDropdownMenu from "./options-dropdown-menu";
 import SearchDropdownMenu from "./search-dropdown-menu";
+import type { ResolvedTheme } from "./theme";
 
 interface IssueDepsProps {
   issueId: string;
@@ -53,6 +58,7 @@ interface IssueDepsProps {
   setGraphHeight: React.Dispatch<React.SetStateAction<number>>;
   isSinglePageApp?: boolean;
   useDynamicGraphHeight?: boolean;
+  theme: ResolvedTheme;
 }
 
 const DEFAULT_MAX_DEPTH = 6;
@@ -105,7 +111,9 @@ const IssueDeps: React.FunctionComponent<IssueDepsProps> = ({
   setGraphHeight,
   isSinglePageApp = false,
   useDynamicGraphHeight = false,
+  theme,
 }) => {
+  const tooltipTheme = theme === "dark" ? Theme.DARK : Theme.LIGHT;
   const [relations, setRelations] = useState<Relations>({
     upstream: [],
     downstream: [],
@@ -404,7 +412,7 @@ const IssueDeps: React.FunctionComponent<IssueDepsProps> = ({
                   ? "No due date or sprints field configured for project!"
                   : undefined
               }
-              theme={Theme.LIGHT}
+              theme={tooltipTheme}
             >
               <Toggle
                 size={ToggleSize.Size14}
@@ -420,12 +428,12 @@ const IssueDeps: React.FunctionComponent<IssueDepsProps> = ({
                 title={`Graph with ${getNumIssues(issueData)} nodes and a depth of ${getMaxDepth(
                   issueData,
                 )}.`}
-                theme={Theme.LIGHT}
+                theme={tooltipTheme}
               >
                 <Icon glyph={InfoIcon} />
               </Tooltip>
             </span>
-            <Tooltip title="Reload data" theme={Theme.LIGHT}>
+            <Tooltip title="Reload data" theme={tooltipTheme}>
               <Button onClick={refreshData} icon={UpdateIcon} />
             </Tooltip>
             <SearchDropdownMenu
@@ -443,7 +451,7 @@ const IssueDeps: React.FunctionComponent<IssueDepsProps> = ({
               maxHeight={graphHeight}
             />
             {!isSinglePageApp && (
-              <Tooltip title="Open graph in full-screen page..." theme={Theme.LIGHT}>
+              <Tooltip title="Open graph in full-screen page..." theme={tooltipTheme}>
                 <Button
                   onClick={() => openGraphPage(issueId, graphLoadSettings, graphViewSettings)}
                   icon={ExpandAllIcon}
@@ -524,6 +532,10 @@ const IssueDeps: React.FunctionComponent<IssueDepsProps> = ({
                   nodeLabelOptions: { ...prev.nodeLabelOptions, showType: show },
                 }))
               }
+              theme={graphViewSettings.theme}
+              setTheme={(newTheme: ThemeSetting) =>
+                setGraphViewSettings((prev) => ({ ...prev, theme: newTheme }))
+              }
               onExportData={() => exportData(issueId, issueData)}
               onSaveContext={async () => {
                 const success = await storeContextGraphSettings(
@@ -548,6 +560,7 @@ const IssueDeps: React.FunctionComponent<IssueDepsProps> = ({
           filterState={filterState}
           setSelectedNode={selectNode}
           onOpenNode={openNode}
+          theme={theme}
         />
       )}
       {Object.keys(issueData).length > 0 && (
@@ -562,6 +575,7 @@ const IssueDeps: React.FunctionComponent<IssueDepsProps> = ({
           setSelectedNode={selectNode}
           onOpenNode={openNode}
           onRequestGrow={!isSinglePageApp ? growGraphHeight : undefined}
+          theme={theme}
         >
           <div className={"dep-graph-node-controls"}>
             {graphNodeControlsOpen && (
@@ -708,7 +722,7 @@ const IssueDeps: React.FunctionComponent<IssueDepsProps> = ({
             <div style={{ marginLeft: "auto" }}>
               <Tooltip
                 title={graphNodeControlsOpen ? undefined : "Expand graph controls"}
-                theme={Theme.LIGHT}
+                theme={tooltipTheme}
               >
                 <Button
                   inline
