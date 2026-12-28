@@ -15,9 +15,12 @@ export type LayoutOptions = {
   maxNodeWidth: number;
 };
 
+export type ThemeSetting = "auto" | "light" | "dark";
+
 export type GraphViewSettings = {
   layoutOptions: LayoutOptions;
   nodeLabelOptions: NodeLabelOptions;
+  theme: ThemeSetting;
 };
 
 export const defaultGraphViewSettings: GraphViewSettings = {
@@ -36,4 +39,5 @@ export const defaultGraphViewSettings: GraphViewSettings = {
     // the user knows.
     showAssignee: false,
   },
+  theme: "auto",
 };

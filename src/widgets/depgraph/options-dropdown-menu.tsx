@@ -5,8 +5,10 @@ import Checkbox from "@jetbrains/ring-ui-built/components/checkbox/checkbox";
 import DropdownMenu from "@jetbrains/ring-ui-built/components/dropdown-menu/dropdown-menu";
 import Theme from "@jetbrains/ring-ui-built/components/global/theme";
 import Input from "@jetbrains/ring-ui-built/components/input/input";
+import Radio from "@jetbrains/ring-ui-built/components/radio/radio";
 import Tooltip from "@jetbrains/ring-ui-built/components/tooltip/tooltip";
 import React, { useRef, useState } from "react";
+import type { ThemeSetting } from "../../../@types/graph-view-settings";
 
 interface OptionsDropdownMenuProps {
   maxDepth: number;
@@ -20,6 +22,7 @@ interface OptionsDropdownMenuProps {
   showNodeLabelFlags: boolean;
   showNodeLabelSummary: boolean;
   showNodeLabelType: boolean;
+  theme: ThemeSetting;
   maxHeight?: number;
   setMaxDepth: (value: number) => void;
   setMaxNodeWidth: (value: number) => void;
@@ -32,6 +35,7 @@ interface OptionsDropdownMenuProps {
   setShowNodeLabelFlags: (show: boolean) => void;
   setShowNodeLabelSummary: (show: boolean) => void;
   setShowNodeLabelType: (show: boolean) => void;
+  setTheme: (theme: ThemeSetting) => void;
   onExportData: () => void;
   onSaveContext: () => void;
 }
@@ -48,6 +52,7 @@ const OptionsDropdownMenu: React.FunctionComponent<OptionsDropdownMenuProps> = (
   showNodeLabelFlags,
   showNodeLabelSummary,
   showNodeLabelType,
+  theme,
   maxHeight,
   setMaxDepth,
   setMaxNodeWidth,
@@ -60,6 +65,7 @@ const OptionsDropdownMenu: React.FunctionComponent<OptionsDropdownMenuProps> = (
   setShowNodeLabelFlags,
   setShowNodeLabelSummary,
   setShowNodeLabelType,
+  setTheme,
   onExportData,
   onSaveContext,
 }) => {
@@ -77,6 +83,20 @@ const OptionsDropdownMenu: React.FunctionComponent<OptionsDropdownMenuProps> = (
       }}
       anchor={<Button inline icon={popupIcon} />}
       data={[
+        {
+          rgItemType: DropdownMenu.ListProps.Type.TITLE,
+          label: "Theme",
+        },
+        {
+          rgItemType: DropdownMenu.ListProps.Type.CUSTOM,
+          template: (
+            <Radio value={theme} onChange={(value: string) => setTheme(value as ThemeSetting)}>
+              <Radio.Item value="auto">Auto (follow YouTrack)</Radio.Item>
+              <Radio.Item value="light">Light</Radio.Item>
+              <Radio.Item value="dark">Dark</Radio.Item>
+            </Radio>
+          ),
+        },
         {
           rgItemType: DropdownMenu.ListProps.Type.TITLE,
           label: "Layout",

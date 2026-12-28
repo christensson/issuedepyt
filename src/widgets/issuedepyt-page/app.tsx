@@ -13,6 +13,8 @@ import { NoteProps } from "../../../@types/note";
 import type { Settings } from "../../../@types/settings";
 import IssueDeps from "../depgraph/issue-deps";
 import { host } from "../global/ytApp";
+import { mergeGraphLoadSettings, mergeGraphViewSettings } from "../depgraph/graph-context-ops";
+import { useResolvedTheme } from "../depgraph/theme";
 import OpenIssueDialog from "./open-issue-dialog";
 
 const entity = YTApp.entity;
@@ -30,6 +32,7 @@ const AppComponent: React.FunctionComponent = () => {
   const [graphViewSettings, setGraphViewSettings] =
     useState<GraphViewSettings>(defaultGraphViewSettings);
   const [note, setNote] = useState<NoteProps | null>(null);
+  const resolvedTheme = useResolvedTheme(graphViewSettings.theme);
 
   useEffect(() => {
     window.onresize = () => {
@@ -62,28 +65,8 @@ const AppComponent: React.FunctionComponent = () => {
       .then((resp) => {
         const graphContext = resp.graphContext;
         console.log("Got graph context", graphContext);
-        if (graphContext?.followSettings) {
-          setGraphLoadSettings((prev) => ({
-            ...prev,
-            followSettings: {
-              ...prev.followSettings,
-              ...graphContext.followSettings,
-            },
-          }));
-        }
-        if (graphContext?.layoutOptions || graphContext?.nodeLabelOptions) {
-          setGraphViewSettings((prev) => ({
-            ...prev,
-            layoutOptions: {
-              ...prev.layoutOptions,
-              ...graphContext?.layoutOptions,
-            },
-            nodeLabelOptions: {
-              ...prev.nodeLabelOptions,
-              ...graphContext?.nodeLabelOptions,
-            },
-          }));
-        }
+        setGraphLoadSettings((prev) => mergeGraphLoadSettings(graphContext, prev));
+        setGraphViewSettings((prev) => mergeGraphViewSettings(graphContext, prev));
         const newSettings = resp.settings;
         console.log("Got settings", newSettings);
         setSettings(newSettings);
@@ -145,6 +128,7 @@ const AppComponent: React.FunctionComponent = () => {
             isSinglePageApp={true}
             graphHeight={graphHeight}
             setGraphHeight={setGraphHeight}
+            theme={resolvedTheme}
           />
         </div>
       )}
