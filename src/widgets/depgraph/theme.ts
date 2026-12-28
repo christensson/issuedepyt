@@ -19,22 +19,33 @@ const hasDarkClass = (element: Element | null): boolean => {
   return DARK_CLASS_NAMES.some((className) => element.classList.contains(className));
 };
 
+const getHostThemeElements = (): HTMLElement[] => {
+  const elements: HTMLElement[] = [document.documentElement];
+  if (document.body !== null && document.body !== document.documentElement) {
+    elements.push(document.body);
+  }
+  let element: HTMLElement | null = document.getElementById("root");
+  while (element !== null) {
+    if (!elements.includes(element)) {
+      elements.push(element);
+    }
+    element = element.parentElement;
+  }
+  return elements;
+};
+
 // YouTrack applies its appearance to the widget document with Ring UI's dark
 // class and an inline color scheme. There is no public widget theme API.
-// Read the classes and inline style rather than the computed color scheme:
-// the widget's own theme override sets color-scheme in its stylesheet.
+// Ring UI alerts and dark tooltips also put those classes on their own
+// wrappers inside the app, so read only the document and the app's mount
+// ancestors. Read the classes and inline style rather than the computed color
+// scheme: the widget's own theme override sets color-scheme in its stylesheet.
 export const detectHostTheme = (): ResolvedTheme => {
-  const root = document.documentElement;
-  const body = document.body;
-  if (hasDarkClass(root) || hasDarkClass(body)) {
+  const elements = getHostThemeElements();
+  if (elements.some((element) => hasDarkClass(element))) {
     return "dark";
   }
-  const inlineColorScheme = `${root.style.colorScheme} ${body?.style.colorScheme ?? ""}`;
-  if (inlineColorScheme.includes("dark")) {
-    return "dark";
-  }
-  const darkSelector = DARK_CLASS_NAMES.map((name) => `.${name}`).join(",");
-  if (document.querySelector(darkSelector) !== null) {
+  if (elements.some((element) => element.style.colorScheme.includes("dark"))) {
     return "dark";
   }
   return "light";
@@ -67,7 +78,8 @@ export const useHostTheme = (): ResolvedTheme => {
       frame = requestAnimationFrame(update);
     };
     // The host changes the appearance by rewriting classes or inline styles on
-    // the document or a wrapper inside it, without an event to subscribe to.
+    // the document or a wrapper around the app's mount root, without an event
+    // to subscribe to.
     const observer = new MutationObserver(scheduleUpdate);
     for (const element of [document.documentElement, document.body]) {
       if (element !== null) {

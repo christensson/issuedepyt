@@ -13,7 +13,7 @@ import { NoteProps } from "../../../@types/note";
 import type { Settings } from "../../../@types/settings";
 import IssueDeps from "../depgraph/issue-deps";
 import { host } from "../global/ytApp";
-import { mergeGraphContext } from "../depgraph/graph-context-ops";
+import { mergeGraphLoadSettings, mergeGraphViewSettings } from "../depgraph/graph-context-ops";
 import { useResolvedTheme } from "../depgraph/theme";
 import OpenIssueDialog from "./open-issue-dialog";
 
@@ -65,13 +65,8 @@ const AppComponent: React.FunctionComponent = () => {
       .then((resp) => {
         const graphContext = resp.graphContext;
         console.log("Got graph context", graphContext);
-        const merged = mergeGraphContext(
-          graphContext,
-          defaultGraphLoadSettings,
-          defaultGraphViewSettings,
-        );
-        setGraphLoadSettings(merged.graphLoadSettings);
-        setGraphViewSettings(merged.graphViewSettings);
+        setGraphLoadSettings((prev) => mergeGraphLoadSettings(graphContext, prev));
+        setGraphViewSettings((prev) => mergeGraphViewSettings(graphContext, prev));
         const newSettings = resp.settings;
         console.log("Got settings", newSettings);
         setSettings(newSettings);

@@ -3,36 +3,36 @@ import { GraphViewSettings } from "../../../@types/graph-view-settings";
 import { host } from "../global/ytApp";
 import { parseThemeSetting } from "./theme";
 
-export type MergedGraphContext = {
-  graphLoadSettings: GraphLoadSettings;
-  graphViewSettings: GraphViewSettings;
-};
-
-const mergeLoadSettings = (
-  graphContext: GraphContext,
+// Merge stored context into the current settings so a choice made while the
+// context request is in flight is kept. A context stored before the Theme
+// setting existed keeps the current theme (Auto by default) and its layout.
+export const mergeGraphLoadSettings = (
+  graphContext: GraphContext | undefined,
   graphLoadSettings: GraphLoadSettings,
 ): GraphLoadSettings => {
-  if (graphContext.followSettings === undefined) {
+  const context = graphContext ?? {};
+  if (context.followSettings === undefined) {
     return graphLoadSettings;
   }
   return {
     ...graphLoadSettings,
     followSettings: {
       ...graphLoadSettings.followSettings,
-      ...graphContext.followSettings,
+      ...context.followSettings,
     },
   };
 };
 
-const mergeViewSettings = (
-  graphContext: GraphContext,
+export const mergeGraphViewSettings = (
+  graphContext: GraphContext | undefined,
   graphViewSettings: GraphViewSettings,
 ): GraphViewSettings => {
-  const theme = parseThemeSetting(graphContext.theme);
+  const context = graphContext ?? {};
+  const theme = parseThemeSetting(context.theme);
   if (
     theme === undefined &&
-    graphContext.layoutOptions === undefined &&
-    graphContext.nodeLabelOptions === undefined
+    context.layoutOptions === undefined &&
+    context.nodeLabelOptions === undefined
   ) {
     return graphViewSettings;
   }
@@ -40,27 +40,13 @@ const mergeViewSettings = (
     ...graphViewSettings,
     layoutOptions: {
       ...graphViewSettings.layoutOptions,
-      ...graphContext.layoutOptions,
+      ...context.layoutOptions,
     },
     nodeLabelOptions: {
       ...graphViewSettings.nodeLabelOptions,
-      ...graphContext.nodeLabelOptions,
+      ...context.nodeLabelOptions,
     },
     ...(theme !== undefined ? { theme } : {}),
-  };
-};
-
-// Apply a stored context to the default settings. A context stored before the
-// Theme setting existed keeps the default Auto theme and its saved layout.
-export const mergeGraphContext = (
-  graphContext: GraphContext | undefined,
-  graphLoadSettings: GraphLoadSettings,
-  graphViewSettings: GraphViewSettings,
-): MergedGraphContext => {
-  const context = graphContext ?? {};
-  return {
-    graphLoadSettings: mergeLoadSettings(context, graphLoadSettings),
-    graphViewSettings: mergeViewSettings(context, graphViewSettings),
   };
 };
 

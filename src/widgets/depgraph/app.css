@@ -465,8 +465,11 @@ div.alert-note {
 /* Ring UI theme variables copied from @jetbrains/ring-ui-built/components/style.css.
    The host applies YouTrack's theme to the widget document; these rules let the
    widget menu Light and Dark overrides win over the host theme. */
-:root.dep-theme-light.dep-theme-light {
-  color-scheme: light;
+:root.dep-theme-light.dep-theme-light,
+:root.dep-theme-light body,
+:root.dep-theme-light #root,
+:root.dep-theme-light body :has(#root) {
+  color-scheme: light !important;
   --ring-unit: 8px;
   --ring-line-components: 223, 225, 229;
   --ring-line-color: rgb(var(--ring-line-components));
@@ -711,7 +714,10 @@ div.alert-note {
   --ring-alert-z-index: 6;
 }
 
-:root.dep-theme-dark.dep-theme-dark {
+:root.dep-theme-dark.dep-theme-dark,
+:root.dep-theme-dark body,
+:root.dep-theme-dark #root,
+:root.dep-theme-dark body :has(#root) {
   --ring-line-components: 67, 69, 74;
   --ring-line-color: rgb(var(--ring-line-components));
   --ring-borders-components: 111, 115, 122;
@@ -922,5 +928,5 @@ div.alert-note {
   --ring-code-addition-color: rgb(var(--ring-code-addition-components));
   --ring-code-deletion-components: 67, 69, 74;
   --ring-code-deletion-color: rgb(var(--ring-code-deletion-components));
-  color-scheme: dark;
+  color-scheme: dark !important;
 }
